@@ -1,154 +1,47 @@
+# B2B Growth Intelligence - Streamlit Demo
 
-# B2B Agentic Lead Intelligence – Streamlit Demo
+Workbook-backed demonstration of lead intake, enrichment, Customer 360 review, and BANT lead prioritization.
 
+## Project layout
 
+```text
+app.py
+data_engineer.py
+lead_scoring.py
+requirements.txt
+Files/
+  Lead_Enrichment_File.xlsx
+  lead_prioritization_data.xlsx
+```
 
-## Project Folder Structure
-b2b_agentic_demo/
-- app.py
-- data_engineer.py
-- lead_scoring.py
-- insight_studio.py
-- product_reco.py
-- requirements.txt
-- files/b2b_agentic_streamlit_demo_data.xlsx
+## Local launch
 
+Requires Python 3.10 or newer.
 
-### Prerequisites
-- Python 3.9 or higher installed locally
-- pip available
+```bash
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
 
+## Streamlit Community Cloud
 
-Verify Installation - Open Command Prompt or Terminal and run:
-- python --version
-- pip --version
+1. Push the project files (preserving `Files` capitalization) to a GitHub repository.
+2. Open https://share.streamlit.io/ and select **Create app**.
+3. Choose the GitHub repository, branch, and entrypoint `app.py`.
+4. Deploy and check the application logs if the initial build fails.
 
+## Demo flow
 
-## How to Run the Project (Step-by-Step)
-Step 1: Open Command Prompt / Terminal
+1. Select **Data Ingestion & Enrichment**. Upload `Files/Lead_Enrichment_File.xlsx` manually in the sidebar.
+2. Run enrichment (15 received, 10 accepted, 5 excluded); review the Customer 360 preview and confirm within the current app session.
+3. Switch to **Prioritization & Recommendation** and run the BANT workflow. This page reads `Files/lead_prioritization_data.xlsx` independently of the uploaded batch.
+4. Review the 10 accepted leads (5 high, 3 medium, 2 low) and download the CRM-ready CSV.
 
-Windows:
-- Press Windows + R
-- Type cmd
-- Press Enter
+## Demo-only behavior and data considerations
 
-Mac:
-- Open Spotlight
-- Type Terminal
-- Press Enter
-
-
-Step 2: Navigate to Project Directory
-Example (Windows):
-- cd C:\Users\YourName\Documents\b2b_agentic_demo
-
-Example (Mac):
-- cd /Users/yourname/Documents/b2b_agentic_demo
-
-
-Step 3: Install Dependencies:
-- pip install -r requirements.txt
-
-
-Step 4: Run Streamlit App
-- streamlit run app.py
-
-
-Step 5: Open Browser
-- Open: http://localhost:8501
-
-
-By default, Streamlit runs on port 8501, If you see an error like: Port 8501 is already in use, solve it with below step:
-- streamlit run app.py --server.port 8502
-- Then open: http://localhost:8502
-
-
-# Login (Demo Mode)
-- Login Page
-    - Enter any username: Sarah Jones
-    - Enter password: LeadGen#2025
-- Data Enrichment Module:
-    - enter company name = A Mark
-- Lead Prioritization  Module:
-    - select list = Q4 2025 — Expansion Accounts
-- Insight Studio Module:
-    - Questions to use in Insight Studio – Chat Agent
-        - give me key insights on high priority accounts which i should target today
-        - give me a deep dive on a-mark precious metals
-    - Sales Intelligence Report
-        - for scouting report: A Mark 
-        - for Seller Pitch: A Mark 
-        - for Marketing Email: A Mark 
-
-
-
-# Agentic Lead Intelligence — Demo Guide
-
-This document outlines the steps to run the application locally and walk through the core demo flows across Lead Management and Insight Studio.
-
----
-
-## Login (Demo Mode)
-
-1. Launch the application
-2. On the Login page:
-   - **Username: Sarah Jones
-   - **Password: LeadGen#2025
-
----
-
-## Data Enrichment Module (Lead Management)
-
-1. Navigate to **Lead Management**
-2. In the **Data Enrichment** flow:
-   - Enter **Company Name:** A Mark
-3. Click **Run Process**
-4. Wait for the enrichment pipeline to complete (all steps will turn green)
-
----
-
-## Lead Prioritization Module
-
-1. Switch scope to **Lead Scoring & Prioritization**
-2. Select **Lead List:**
-   - Q4 2025 — Expansion Accounts
-3. Review prioritized accounts and scoring outputs
-
----
-
-## Insight Studio Module
-
-### Chat Agent — Sample Questions
-
-Use the following prompts in **Insight Studio → Chat**:
-
-- Give me key insights on high priority accounts which I should target today
-- Give me a deep dive on A-Mark Precious Metals
-
----
-
-### Sales Intelligence Report
-
-1. Navigate to **Insight Studio → Sales Intelligence Report**
-2. Use **A Mark** as the target company for each report type:
-   - **Scouting Report:** A Mark
-   - **Seller Pitch:** A Mark
-   - **Personalized Marketing Email:** A Mark
-3. Click **Generate** to produce the report
-
----
-
-## Running the App Locally (Mac)
-
-1. Open Terminal
-2. Navigate to the project directory:
-   cd <your-project-directory>
-
-
-
-
-## Notes
-- product_reco.py is a placeholder
-- Data is loaded locally from Excel
-- Chat responses are static (demo-only)
-
+- The pipeline demonstrations use workbook-backed records and step delays; they do not call live external enrichment vendors.
+- Customer 360 confirmation is stored in Streamlit session state, not an external database.
+- Platform totals are configured illustrative baseline numbers; projected totals are not CRM-confirmed.
+- Some growth article URLs in the provided workbook use reserved `.test` domains and are not live sources.
+- **Before uploading to a public GitHub repository, confirm the sample data is approved for public disclosure.** This workbook contains contact fields (including names, email addresses and phone numbers). Use a private repo or sanitized inputs where appropriate.
+- The app requires an internet connection to load its remote sidebar logo.

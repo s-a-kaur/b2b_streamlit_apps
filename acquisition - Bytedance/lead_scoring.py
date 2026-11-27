@@ -10,8 +10,7 @@ import textwrap
 
 BASE_DIR = Path(__file__).resolve().parent
 FILES_DIR = BASE_DIR / "Files"
-ACCOUNT_SUMMARY_PATH   = FILES_DIR / "account_summary.xlsx"
-RECOMMENDATIONS_PATH   = FILES_DIR / "recommendations.xlsx"
+
 
 # --------------------------------------------------
 # CSS (Combined from both files)
@@ -1289,7 +1288,7 @@ progress.progress-inline::-moz-progress-bar {
 from copy import deepcopy
 import json
 
-SOURCE_FILE = "Spotify_Inbound_15_Leads_Enriched_v8.xlsx"
+SOURCE_FILE = "lead_prioritization_data.xlsx"
 
 BANT_CATEGORIES = [
     {
@@ -1388,13 +1387,14 @@ STEP_LOGS = {
         "✅ Ranked lead list prepared for CRM export.",
     ],
 }
-SIMULATE_TIME_PER_STEP = 0.12
+SIMULATE_TIME_PER_STEP = 0.35
 
 
 def _read_lead_data(passed_df=None):
     """Read the shared source workbook; use a compatible provided DataFrame as fallback."""
     candidates = [
         FILES_DIR / SOURCE_FILE,
+        FILES_DIR / "Lead_Prioritization_Data.xlsx",
         BASE_DIR / SOURCE_FILE,
         BASE_DIR.parent / SOURCE_FILE,
     ]
@@ -1692,28 +1692,44 @@ def _format_prioritization_table_html(frame):
 
 
 def _format_weights_to_html() -> str:
-    """Expandable BANT cards, inline editable weight numbers, and fixed explanations."""
-    data=json.dumps(BANT_CATEGORIES,ensure_ascii=False).replace('<','\\u003c')
-    html_ui=r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{box-sizing:border-box}body{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f6f7fb;color:#0f172a;margin:0;padding:18px}.wrap{max-width:1100px;margin:auto;display:flex;flex-direction:column;gap:14px}
-h2{font-size:21px;margin:0 0 6px}.intro p{font-size:12px;color:#64748b;margin:0}.card{background:white;border:1px solid #e5e7eb;border-radius:15px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,.04)}
-summary{list-style:none;cursor:pointer;padding:17px;display:flex;gap:16px;align-items:center}summary::-webkit-details-marker{display:none}.hdr{flex:1;min-width:0}.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.icon{width:34px;height:34px;border-radius:9px;background:#f3e8ff;display:grid;place-items:center;font-size:18px}.title{font-weight:800;font-size:15px}.pill{background:#f3e8ff;color:#6b21a8;border:1px solid #ddd6fe;padding:4px 8px;border-radius:999px;font-size:10px;font-weight:700}
-.desc{font-size:12px;color:#64748b;margin:9px 0}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid #e2e8f0;background:#f8fafc;font-size:10px;color:#475569;border-radius:999px;padding:5px 8px}.circle{width:65px;height:65px;border-radius:50%;background:conic-gradient(#7500c0 calc(var(--pct)*1%),#e5e7eb 0);display:grid;place-items:center;flex-shrink:0}.circle span{width:49px;height:49px;border-radius:50%;background:white;display:grid;place-items:center;font-weight:900;font-size:13px}
-.content{display:grid;grid-template-columns:1fr 1fr;gap:15px;padding:15px 17px;border-top:1px solid #f1f5f9}.panel{border:1px solid #e2e8f0;border-radius:12px;padding:13px;background:#f8fafc}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.panel h4{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:9px;background:white;border:1px solid #e2e8f0;padding:10px;border-radius:9px;margin:7px 0;font-size:12px}.row strong{color:#7500c0}.panel ul{margin:0;padding-left:17px;font-size:12px;line-height:1.8;color:#475569}.panel li{margin-bottom:6px}button{cursor:pointer;font-family:inherit}.edit{background:white;color:#7500c0;border:1px solid #ddd6fe;border-radius:7px;font-weight:700;font-size:11px;padding:6px 10px}.inp{width:69px;text-align:right;border:1px solid #c4b5fd;border-radius:6px;padding:6px;color:#7500c0;font-weight:700}.actions{display:flex;gap:7px;margin-top:10px}.actions button{border-radius:7px;font-size:11px;padding:8px 10px;font-weight:700}.apply{background:#7500c0;color:white;border:0}.cancel{border:1px solid #cbd5e1;background:white;color:#475569}.error{font-size:11px;color:#b91c1c}.fine{font-size:11px;color:#15803d}.note{font-size:11px;color:#64748b}.category{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:12px}
-@media(max-width:680px){.content{grid-template-columns:1fr}}
-</style></head><body><div class="wrap"><div class="intro"><h2>BANT Qualification | Category & Signal Weights</h2><p>Expand a category to review signal contributions and adjust weights within the signals panel.</p></div><div id="cards"></div><div id="notice" class="note"></div></div>
-<script>
-const categories=__DATA__; const root=document.getElementById('cards'); const notice=document.getElementById('notice');
-const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function render(){root.innerHTML='';categories.forEach((c,index)=>{const card=document.createElement('details');card.className='card';card.open=index===0;
-card.innerHTML=`<summary><div class="hdr"><div class="heading"><span class="icon">${esc(c.icon)}</span><span class="title">${esc(c.title)}</span><span class="pill">${c.title==='Need'?'High':'Core'} Impact</span></div><div class="desc">${esc(c.desc)}</div><div class="chips">${c.chips.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div></div><div class="circle" style="--pct:${c.weight}"><span>${c.weight}%</span></div></summary><div class="content"><div class="panel"><div class="panel-head"><h4>Signals Used · Subcategory Weights</h4><button class="edit">✎ Edit</button></div><div class="weight-rows"></div><div class="error"></div><div class="actions" hidden><button class="apply">Apply Changes</button><button class="cancel">Cancel</button></div></div><div class="panel"><div class="panel-head"><h4>How This Informs BANT</h4></div><ul>${c.why.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div></div>`;
-root.appendChild(card);const rows=card.querySelector('.weight-rows'),edit=card.querySelector('.edit'),actions=card.querySelector('.actions'),err=card.querySelector('.error');
-function show(editing){rows.innerHTML='';if(editing){rows.innerHTML=`<div class="category"><strong>Category Weight (%)</strong><input class="inp cat-input" type="number" min="0" max="100" value="${c.weight}"></div>`;}c.breakdown.forEach(([n,w])=>{const r=document.createElement('div');r.className='row';r.innerHTML=editing?`<span>${esc(n)}</span><input class="inp sub-input" type="number" min="0" max="100" value="${w}">`:`<span>${esc(n)}</span><strong>${w}%</strong>`;rows.appendChild(r);});}
-show(false);edit.onclick=e=>{e.preventDefault();show(true);actions.hidden=false;edit.hidden=true;err.textContent='';};card.querySelector('.cancel').onclick=()=>{show(false);actions.hidden=true;edit.hidden=false;err.textContent='';};
-card.querySelector('.apply').onclick=()=>{const w=Number(card.querySelector('.cat-input').value),subs=Array.from(card.querySelectorAll('.sub-input')).map(x=>Number(x.value));const check=n=>Number.isInteger(n)&&n>=0&&n<=100;if(!check(w)||!subs.every(check)){err.textContent='Weights must be integers from 0–100.';return;}if(subs.reduce((a,b)=>a+b,0)!==100){err.textContent='Subcategory weights must total 100%.';return;}c.weight=w;c.breakdown=c.breakdown.map(([n],i)=>[n,subs[i]]);card.querySelector('.circle').style.setProperty('--pct',w);card.querySelector('.circle span').textContent=w+'%';show(false);actions.hidden=true;edit.hidden=false;const total=categories.reduce((a,x)=>a+x.weight,0);notice.className=total===100?'fine':'error';notice.textContent=total===100?'Weights updated. Category allocation totals 100%.':`Weights updated for ${c.title}. Category allocation now totals ${total}%; adjust another category to restore 100%.`;};
-});}render();
-</script></body></html>'''
-    return html_ui.replace('__DATA__',data)
+    """Fixed, view-only BANT allocation cards with expandable evidence rationale."""
+    cards = []
+    for index, category in enumerate(BANT_CATEGORIES):
+        title = html.escape(category["title"])
+        description = html.escape(category["desc"])
+        icon = html.escape(category["icon"])
+        weight = int(category["weight"])
+        chips = "".join(f"<span class='chip'>{html.escape(chip)}</span>" for chip in category["chips"])
+        breakdown = "".join(
+            f"<div class='signal'><span>{html.escape(label)}</span><strong>{int(pct)}%</strong></div>"
+            for label, pct in category["breakdown"]
+        )
+        why = "".join(f"<li>{html.escape(reason)}</li>" for reason in category["why"])
+        cards.append(
+            f"<details class='card' {'open' if index == 0 else ''}>"
+            f"<summary><div class='head'><div class='name'>{icon} &nbsp; {title}</div>"
+            f"<div class='desc'>{description}</div><div class='chips'>{chips}</div></div>"
+            f"<div class='ring' style='--pct:{weight}%'><span>{weight}%</span></div></summary>"
+            f"<div class='body'><section><h4>Signals Used · Fixed Subcategory Weights</h4>{breakdown}</section>"
+            f"<section><h4>How This Informs BANT</h4><ul>{why}</ul></section></div></details>"
+        )
+    return """<!doctype html><html><head><meta charset='utf-8'><style>
+    *{box-sizing:border-box}body{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;margin:0;padding:16px;background:#f6f7fb;color:#0f172a}
+    h2{font-size:20px;margin:0 0 5px}.subtitle{font-size:12px;color:#64748b;margin:0 0 15px}
+    .card{border:1px solid #e5e7eb;border-radius:13px;background:#fff;margin-bottom:13px;overflow:hidden;box-shadow:0 3px 15px #0f172a09}
+    summary{display:flex;align-items:center;gap:15px;padding:17px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+    .head{flex:1;min-width:0}.name{font-weight:800;font-size:15px}.desc{font-size:12px;color:#64748b;margin:8px 0}
+    .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:10px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:99px;color:#475569;background:#f8fafc}
+    .ring{width:64px;height:64px;border-radius:50%;background:conic-gradient(#7500c0 var(--pct),#e5e7eb 0);display:grid;place-items:center;flex-shrink:0}
+    .ring span{width:48px;height:48px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+    .body{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:16px;border-top:1px solid #f1f5f9}
+    section{background:#f8fafc;border:1px solid #e2e8f0;padding:13px;border-radius:10px}
+    h4{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#64748b;margin:0 0 10px}
+    .signal{display:flex;justify-content:space-between;gap:10px;border:1px solid #e2e8f0;border-radius:8px;padding:10px;background:white;margin:7px 0;font-size:12px}
+    .signal strong{color:#7500c0}ul{padding-left:18px;margin:0;font-size:12px;color:#475569;line-height:1.65}li{margin-bottom:7px}
+    @media(max-width:650px){.body{grid-template-columns:1fr}}
+    </style></head><body><h2>BANT Qualification | Category & Signal Weights</h2>
+    <p class='subtitle'>Expand each category to review the fixed scoring allocation and evidence rationale.</p>""" + "".join(cards) + "</body></html>"
 
 
 def lead_scoring_page(df=None):
@@ -1780,7 +1796,7 @@ def lead_scoring_page(df=None):
                     if key=='load_data':
                         components.html(_format_account_summary_table_html(valid),height=680,scrolling=True)
                     elif key=='category_weights':
-                        components.html(_format_weights_to_html(),height=910,scrolling=True)
+                        components.html(_format_weights_to_html(),height=880,scrolling=True)
                     else:
                         components.html(_format_prioritization_table_html(result_df),height=700,scrolling=True)
             else:
@@ -1814,168 +1830,145 @@ def lead_scoring_page(df=None):
                 if key=='load_data':
                     components.html(_format_account_summary_table_html(valid),height=680,scrolling=True)
                 elif key=='category_weights':
-                    components.html(_format_weights_to_html(),height=910,scrolling=True)
+                    components.html(_format_weights_to_html(),height=880,scrolling=True)
                 else:
                     components.html(_format_prioritization_table_html(result_df),height=700,scrolling=True)
             overall.progress(int((idx+1)/len(ALL_TASKS)*100),text=f'Overall Pipeline Progress — {idx+1}/{len(ALL_TASKS)} complete')
         overall.empty()
 
 
-    # CRM readiness section persists after Streamlit reruns.
+    # Current batch and cumulative platform report stays visible after widget reruns.
     pipeline_complete = (
-        not st.session_state.get('lead_stop_requested', False)
-        and all(task['key'] in st.session_state['lead_completed_steps'] for task in ALL_TASKS)
+        not st.session_state.get("lead_stop_requested", False)
+        and all(task["key"] in st.session_state["lead_completed_steps"] for task in ALL_TASKS)
     )
 
     if pipeline_complete:
-        counts = result_df["Priority"].value_counts()
-        total = len(result_df)
+        # The scoring workbook holds the entire intake batch (including junk records).
+        # Only the accepted portion is scored and exported to CRM-ready CSV.
+        batch_received = len(raw)
+        batch_accepted = len(valid)
+        batch_excluded = len(excluded)
+        priorities = result_df["Priority"].value_counts()
+        high = int(priorities.get("High", 0))
+        medium = int(priorities.get("Medium", 0))
+        low = int(priorities.get("Low", 0))
 
-        high = int(counts.get("High", 0))
-        medium = int(counts.get("Medium", 0))
-        low = int(counts.get("Low", 0))
-
-        def percentage(n):
-            return f"{n / total:.0%}" if total else "0%"
-
-        summary = [
-            ("High Priority", high, percentage(high), "Immediate outreach", "#15803d"),
-            ("Medium Priority", medium, percentage(medium), "Targeted follow-up", "#b45309"),
-            ("Low Priority", low, percentage(low), "Nurture / monitor", "#b91c1c"),
+        # Reference totals displayed in the Data Enrichment historical overview.
+        # These are showcase baselines, not counts retrieved from a live CRM.
+        historical = {
+            "received": 7000,
+            "enriched": 6500,
+            "prioritized": 5000,
+            "high": 2500,
+        }
+        increments = {
+            "received": batch_received,
+            "enriched": batch_accepted,
+            "prioritized": len(result_df),
+            "high": high,
+        }
+        report_rows = [
+            ("Total leads received", "received"),
+            ("Clean & enriched leads", "enriched"),
+            ("BANT-prioritized leads", "prioritized"),
+            ("High-priority leads", "high"),
         ]
 
-        # Keep the entire completion section left-aligned and compact.
-        main_col, _ = st.columns([4, 1])
+        def _stat_card(label, value, hint, color="#7500c0"):
+            return (
+                '<div style="flex:1;min-width:0;border:1px solid #e2e8f0;'
+                'border-radius:10px;padding:13px 15px;background:#f8fafc;">'
+                f'<div style="font-size:12px;font-weight:650;color:#475569;">{label}</div>'
+                f'<div style="font-size:27px;font-weight:800;color:{color};margin:7px 0 4px;">{value:,}</div>'
+                f'<div style="font-size:11px;color:#64748b;">{hint}</div>'
+                '</div>'
+            )
 
-        with main_col:
-            with st.container(border=True):
+        batch_cards = "".join([
+            _stat_card("Received", batch_received, "Inbound batch"),
+            _stat_card("Accepted & enriched", batch_accepted, "Ready for prioritization", "#15803d"),
+            _stat_card("Excluded", batch_excluded, "Failed cleansing checks", "#b91c1c"),
+        ])
+        priority_cards = "".join([
+            _stat_card("High Priority", high, "Immediate outreach", "#15803d"),
+            _stat_card("Medium Priority", medium, "Targeted follow-up", "#b45309"),
+            _stat_card("Low Priority", low, "Nurture / monitor", "#b91c1c"),
+        ])
 
-                # Completion heading
-                st.markdown(
-                    f"""
-                    <div style="display:flex;align-items:flex-start;
-                                gap:10px;margin-bottom:18px;">
-                        <div style="font-size:22px;color:#16a34a;
-                                    line-height:1.2;">&#10003;</div>
-                        <div>
-                            <div style="font-size:17px;font-weight:750;
-                                        color:#1f2937;">
-                                Lead Prioritization Complete — Ready for CRM Integration
-                            </div>
-                            <div style="font-size:13px;color:#64748b;
-                                        line-height:1.6;margin-top:6px;">
-                                {total} enriched and qualified leads prepared
-                                with priority tiers, BANT assessments,
-                                and actionable sales insights for CRM ingestion.
-                            </div>
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
+        # Four compact KPI cards, matching the Current Batch Summary layout.
+        # Show projected totals only; retain baseline/increments for calculation.
+        projected_cards = "".join([
+            _stat_card("Total Leads Received", historical["received"] + increments["received"], "Projected after batch"),
+            _stat_card("Clean & Enriched", historical["enriched"] + increments["enriched"], "Projected accepted total", "#15803d"),
+            _stat_card("BANT-Prioritized", historical["prioritized"] + increments["prioritized"], "Projected scored total"),
+            _stat_card("High-Priority Leads", historical["high"] + increments["high"], "Projected priority total", "#15803d"),
+        ])
+
+        with st.container(border=True):
+            st.markdown(
+                '<div style="display:flex;gap:11px;align-items:flex-start;margin-bottom:8px;">'
+                '<span style="color:#16a34a;font-size:23px;line-height:1;">&#10003;</span>'
+                '<div><div style="font-size:19px;font-weight:750;color:#1f2937;">'
+                'Lead Prioritization Complete — Batch Summary Report</div>'
+                '<div style="font-size:12px;color:#64748b;margin-top:6px;">'
+                'Inbound batch reviewed, BANT priorities assigned, and accepted accounts prepared for CRM integration.'
+                '</div></div></div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<div style="font-size:15px;font-weight:750;color:#334155;margin:12px 0 10px;">'
+                '01 &nbsp; Current Batch Summary</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<div style="display:flex;gap:12px;width:100%;margin-bottom:11px;">'
+                + batch_cards + '</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<div style="font-size:13px;font-weight:700;color:#475569;margin:9px 0;">'
+                'Priority distribution — accepted accounts</div>'
+                '<div style="display:flex;gap:12px;width:100%;margin-bottom:12px;">'
+                + priority_cards + '</div>',
+                unsafe_allow_html=True,
+            )
+            st.divider()
+            st.markdown(
+                '<div style="font-size:15px;font-weight:750;color:#334155;margin:5px 0 6px;">'
+                '02 &nbsp; Projected Platform Summary</div>'
+                '<div style="font-size:12px;color:#64748b;margin-bottom:12px;">'
+                'Projected totals after inclusion of the current accepted lead batch.'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));'
+                'gap:12px;width:100%;margin-bottom:12px;">'
+                + projected_cards + '</div>',
+                unsafe_allow_html=True,
+            )
+            st.caption(
+                "Projected values use the configured platform baseline and the current batch. "
+                "They are not confirmed CRM totals. "
+                "Excluded leads affect received counts only."
+            )
+            st.markdown(
+                '<div style="font-size:13px;font-weight:700;color:#334155;margin:12px 0 8px;">'
+                'CRM Integration Readiness</div>'
+                f'<div style="font-size:12px;color:#64748b;margin-bottom:8px;">'
+                f'{batch_accepted:,} accepted and prioritized leads are available for CSV export. '
+                'The accepted lead list is ready for export and CRM integration.' '</div>',
+                unsafe_allow_html=True,
+            )
+            download_col, _ = st.columns([2, 5])
+            with download_col:
+                st.download_button(
+                    label="⬇ Download CRM-Ready Leads",
+                    data=result_df.to_csv(index=False).encode("utf-8"),
+                    file_name="bant_prioritized_leads.csv",
+                    mime="text/csv",
+                    key="lead_final_crm_download",
+                    use_container_width=True,
+                    type="primary",
                 )
-
-                # Prioritization summary heading
-                st.markdown(
-                    """
-                    <div style="font-size:14px;font-weight:750;
-                                color:#334155;margin:4px 0 12px;">
-                        Prioritization Summary
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-                # KPI cards
-                # cards = "".join(
-                #     f"""
-                #     <div style="
-                #         flex:1 1 0;
-                #         min-width:0;
-                #         border:1px solid #e2e8f0;
-                #         border-radius:10px;
-                #         padding:16px 18px;
-                #         background:#f8fafc;
-                #         box-sizing:border-box;
-                #     ">
-                #         <div style="
-                #             font-size:13px;
-                #             font-weight:700;
-                #             color:#334155;
-                #         ">
-                #             <span style="color:{color};
-                #                          font-size:13px;">&#9679;</span>
-                #             {label}
-                #         </div>
-
-                #         <div style="
-                #             font-size:30px;
-                #             font-weight:800;
-                #             color:#0f172a;
-                #             margin:8px 0 4px;
-                #             line-height:1.2;
-                #         ">
-                #             {count}
-                #             <span style="
-                #                 font-size:13px;
-                #                 color:#64748b;
-                #                 font-weight:500;
-                #             ">({share})</span>
-                #         </div>
-
-                #         <div style="
-                #             font-size:12px;
-                #             color:#64748b;
-                #         ">
-                #             {action}
-                #         </div>
-                #     </div>
-                #     """
-                #     for label, count, share, action, color in summary
-                # )
-                cards = "".join(
-                    f"""
-                    <div style="flex:1;min-width:0;border:1px solid #e2e8f0;
-                                border-radius:10px;padding:16px 18px;
-                                background:#f8fafc;box-sizing:border-box;">
-                        <div style="font-size:13px;font-weight:700;color:#334155;">
-                            <span style="color:{color};">&#9679;</span> {label}
-                        </div>
-                        <div style="font-size:30px;font-weight:800;
-                                    color:#0f172a;margin:8px 0 4px;">
-                            {count}
-                            <span style="font-size:13px;color:#64748b;
-                                        font-weight:500;">({share})</span>
-                        </div>
-                        <div style="font-size:12px;color:#64748b;">
-                            {action}
-                        </div>
-                    </div>
-                    """
-                    for label, count, share, action, color in summary
-                )
-
-                cards_html = (
-                    '<div style="display:flex;gap:12px;width:100%;margin-bottom:12px;">'
-                    + cards
-                    + '</div>'
-                )
-
-                st.markdown(
-                    textwrap.dedent(cards_html).replace("\n", ""),
-                    unsafe_allow_html=True,
-                )
-
-
-                # Download button
-                download_col, _ = st.columns([1.8, 3.2])
-
-                with download_col:
-                    st.download_button(
-                        label="⬇ Download Prioritized Leads",
-                        data=result_df.to_csv(index=False).encode("utf-8"),
-                        file_name="bant_prioritized_leads.csv",
-                        mime="text/csv",
-                        key="lead_final_crm_download",
-                        use_container_width=True,
-                        type="primary",
-                    )

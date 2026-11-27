@@ -7,6 +7,7 @@ import time
 from typing import Dict, List
 import html
 import datetime
+from zoneinfo import ZoneInfo
 import re
 import os
 
@@ -183,14 +184,22 @@ _CSS = """
 
 /* main block container adjustments */
 .block-container {
-    padding: 1.5rem 1.5rem 2rem 1.5rem !important;
+    padding: 0.35rem 1.5rem 2rem 1.5rem !important;
 }
 
+header[data-testid="stHeader"] {height: 0 !important; background: transparent !important;}
+[data-testid="stMainBlockContainer"], [data-testid="stMain"] .block-container {padding-top: 0.35rem !important;}
+.st-key-hold_batch button, .st-key-trigger_batch button {height:46px !important; min-height:46px !important; width:100%; white-space:nowrap;}
+.st-key-hold_batch button p, .st-key-trigger_batch button p {white-space:nowrap; font-size:14px;}
+@keyframes batch-spin {to {transform:rotate(360deg);}}
+@keyframes batch-pulse {50% {opacity:.35;}}
+.batch-spin {animation:batch-spin 1.2s linear infinite;}
+.batch-pulse {animation:batch-pulse 1s ease-in-out infinite;}
 /* main-panel wrapper */
 .main-panel {
     background: #ffffff;
     border-radius: 12px;
-    padding: 18px;
+    padding: 0 18px 18px;
     box-shadow: none;
     border: 1px solid transparent;
 }
@@ -758,442 +767,107 @@ def normalize_company_name(name: str) -> str:
     return name
 
 
-def generate_detailed_log(
-    step_key: str,
-    company_display: str,
-    website_display: str = "",
-    csafe: str = "",
-    original_raw_log: str | None = None,
-    run_ts: datetime.datetime | None = None,
-) -> str:
-    if run_ts is None:
-        run_ts = datetime.datetime.now(datetime.timezone.utc).astimezone()
-    run_iso = run_ts.isoformat()
-
-    header = [
-        "=== AGENTIC PIPELINE DETAILED LOG ===",
-        f"Run Timestamp: {run_iso}",
-        f"Company: {company_display or 'UNKNOWN'}",
-        f"Task: {step_key}",
-        "-" * 39,
-        "",
-    ]
-    buf = "\n".join(header)
-
-    ts = run_ts.strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
-    print("**********************************************************************************")
-    print(ts)
-
-    if step_key == "website":
-        lines = [
-            f"{ts} - INFO - Starting Website Extraction Pipeline",
-            f"{ts} - INFO - Input: Company Name = \"{company_display}\"",
-            f"{ts} - INFO - Searching Google for official website (region = USA)",
-            f"{ts} - INFO - Applying LLM-based ranking to find the most authoritative domain",
-            f"{ts} - INFO - Extracted Website: {website_display}",
-            f"{ts} - INFO - Performing entity resolution",
-            f"{ts} - INFO - - Normalizing entity name variants",
-            f"{ts} - INFO - - Deduping against existing entity registry (S3 master list)",
-            f"{ts} - INFO - Canonical Company Profile created",
-            f"{ts} - INFO - Storing extracted website record",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/website/{csafe}.json",
-            f"{ts} - INFO - Website extraction completed successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    elif step_key == "firmo":
-        lines = [
-            f"{ts} - INFO - Starting Firmographic Enrichment",
-            f"{ts} - INFO - Reading input file from s3://b2b-growth-agent/data_ingestion/Output/website/{csafe}.json",
-            f"{ts} - INFO - Input: Company = \"{company_display}\", Website = {website_display}",
-            f"{ts} - INFO - [LAMBDA] Event received: {{\"Records\": [{{\"s3\": {{\"bucket\": {{\"name\": \"b2b-growth-agent\"}}, \"object\": {{\"key\": \"data_ingestion/Output/website/{csafe}.json\"}}}}}}], \"run_firmo_lambda\": true}}",
-            f"{ts} - INFO - Pulling data from firmographic sources (LLM-enriched + multi-source lookup)",
-            f"{ts} - INFO - Extracting legal name, HQ, founding year, addresses, and entity hierarchy",
-            f"{ts} - INFO - Enriching revenue, employee range, industry classification",
-            f"{ts} - INFO - Fetching social links (LinkedIn, Facebook, Instagram)",
-            f"{ts} - INFO - Lambda completed successfully",
-            f"{ts} - INFO - 🌐 Crawling company homepages and classifying links by theme...",
-            f"{ts} - INFO - Scraping {csafe.lower()} - {website_display} ...",
-            f"{ts} - INFO - 🤖 Extracting structured info using Gemini URL Context + Google Search fallback...",
-            f"{ts} - INFO - 🔎 URL-context retrieved About Us / Company Info for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Leadership & Governance for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Products / Services / Solutions for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Subsidiaries / Brands for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Headquarters / Locations for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Contact Us for {company_display}",
-            f"{ts} - INFO - 🔎 URL-context retrieved Social Media for {company_display}",
-            f"{ts} - INFO - Running website content extraction (About, Products, Contact, Newsroom)",
-            f"{ts} - INFO - Generating company overview summary using LLM",
-            f"{ts} - INFO - Performing final entity dedupe and consistency checks",
-            f"{ts} - INFO - Writing enriched firmographic profile to S3",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/firmo/{csafe}.json",
-            f"{ts} - INFO - Firmographic enrichment completed successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    elif step_key == "techno_and_spend":
-        lines = [
-            f"{ts} - INFO - Starting Technographic Profiling & Est Spend Potential pipeline",
-            f"{ts} - INFO - Input Entity = \"{company_display}\"",
-            f"{ts} - INFO - [LAMBDA] Event received: {{\"Records\": [{{\"s3\": {{\"bucket\": {{\"name\": \"b2b-growth-agent\"}}, \"object\": {{\"key\": \"data_ingestion/Output/website/{csafe}.json\"}}}}}}], \"run_techno_lambda\": true}}",
-            f"{ts} - INFO - Hitting technographic vendor APIs and public fingerprints for the detected domains",
-            f"{ts} - INFO - Mapping identified products to normalized product categories (CRM, Marketing Automation, Cloud, Data, Security, etc.)",
-            f"{ts} - INFO - Computing tech maturity level based on stack depth, cloud adoption and modern tool usage",
-            f"{ts} - INFO - Lambda completed successfully",
-            f"{ts} - INFO - Fetching spend data from external vendor data APIs",
-            f"{ts} - INFO - Ingesting annual ICT, Telco, HW/SW and IT services spend buckets",
-            f"{ts} - INFO - Normalizing vendor-provided spend estimates using industry benchmarks",
-            f"{ts} - INFO - Assigning spend potential tier",
-            f"{ts} - INFO - Generating spend summary for account planning and segmentation",
-            f"{ts} - INFO - Writing technographic and spend potential profile",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/techno_and_spend/{csafe}.json",
-            f"{ts} - INFO - Technographic profiling & spend potential assessment completed successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    elif step_key == "financials":
-        lines = [
-            f"{ts} - INFO - Starting Financial Insights Pipeline",
-            f"{ts} - INFO - Input Entity = \"{company_display}\"",
-            f"{ts} - INFO - [LAMBDA] Event received: {{\"Records\": [{{\"s3\": {{\"bucket\": {{\"name\": \"b2b-growth-agent\"}}, \"object\": {{\"key\": \"data_ingestion/Output/website/{csafe}.json\"}}}}}}], \"run_finance_lambda\": true}}",
-            f"{ts} - INFO - Gathering available financial data for \"{company_display}\"",
-            f"{ts} - INFO - Extracting last 3 years (and latest quarters where available) of revenue, EBITDA, net income and operating cash flow",
-            f"{ts} - INFO - Computing YoY and QoQ percentage changes",
-            f"{ts} - INFO - Deriving financial health & momentum indicators (growth, profitability, leverage and liquidity)",
-            f"{ts} - INFO - Preparing financial summary for downstream 360 view",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/financials/{csafe}.json",
-            f"{ts} - INFO - Lambda completed successfully",
-            f"{ts} - INFO - Financial insights generated successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    elif step_key == "growth":
-        lines = [
-            f"{ts} - INFO - Starting Growth Signal Extraction",
-            f"{ts} - INFO - Input Entity = \"{company_display}\"",
-            f"{ts} - INFO - [LAMBDA] Event received: {{\"Records\": [{{\"s3\": {{\"bucket\": {{\"name\": \"b2b-growth-agent\"}}, \"object\": {{\"key\": \"data_ingestion/Output/website/{csafe}.json\"}}}}}}], \"run_growth_signals_lambda\": true}}",
-            f"{ts} - INFO - Fetching last 12 months of news, blogs, and press releases for \"{company_display}\"",
-            f"{ts} - INFO - Deduping articles and filtering high-quality signals",
-            f"{ts} - INFO - Running LLM-based theme classification using the GTM taxonomy (Growth Signals, Financials, Risk, Strategic Outlook, Customer & Market, Competitor, ESG, Challenges)",
-            f"{ts} - INFO - Highlighting Growth Signal sub-themes: Acquisition & Mergers, Awards & Industry Recognition, Business Expansion, Leadership Changes, New Product/Technology Launches, Fundings & Capital Raises.",
-            f"{ts} - INFO - Capturing Risk-oriented themes: Regulatory/Legal/Compliance, ESG & Sustainability, Bankruptcy & Financial Distress.",
-            f"{ts} - INFO - Enriching Financials-related news: Revenue & Earnings, Profitability & Dividends, Debt & Liquidity.",
-            f"{ts} - INFO - Adding context from Strategic Outlook, Customer/Market focus, Competitor actions and Business Pain Points.",
-            f"{ts} - INFO - Tagging sentiment, timestamps, and source URLs",
-            f"{ts} - INFO - Exporting structured signal dataset",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/growth/{csafe}.json",
-            f"{ts} - INFO - Lambda completed successfully",
-            f"{ts} - INFO - Growth signal extraction completed successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    elif step_key == "intent":
-        lines = [
-            f"{ts} - INFO - Starting Intent Signal Analysis Pipeline",
-            f"{ts} - INFO - Input Entity = \"{company_display}\"",
-            f"{ts} - INFO - Fetching third-party intent signals from external vendor data APIs",
-            f"{ts} - INFO - Processing aggregated behavioral signals across priority technology domains",
-            f"{ts} - INFO - Analyzing keyword frequency, recency and surge patterns from vendor feeds",
-            f"{ts} - INFO - Scoring intent strength using vendor-provided models and signal depth",
-            f"{ts} - INFO - Identifying competing vendors and products based on observed research behavior",
-            f"{ts} - INFO - Writing intent intelligence profile",
-            f"{ts} - INFO - Saved to: s3://b2b-growth-agent/data_ingestion/Output/intent/{csafe}.json",
-            f"{ts} - INFO - Intent signal enrichment completed successfully",
-        ]
-        buf += _log_block_step(lines)
-
-    else:
-        lines = [
-            f"{ts} - INFO - Starting {step_key}",
-            f"{ts} - INFO - No specific template found; logging basic step info",
-            f"{ts} - INFO - Completed {step_key}",
-        ]
-        buf += _log_block_step(lines)
-
-    buf += f"\n--- Generated by Agentic Lead Intelligence on {run_iso} ---\n"
-    return buf
-
-
-# ---------------------------
-# tasks config
-# ---------------------------
-TASKS: List[Dict] = [
-    {"name": "Website Extraction", "cols": ["Official Domain"], "icon": "🌐"},
-    {"name": "Data Cleansing, Standardization & In-Batch Deduplication", "cols": [], "icon": "🧹"},
-    {
-        "name": "Firmographic Enrichment",
-        "cols": [
-            "Company Overview",
-            "Company Founding Year",
-            "Headquarter Location",
-            "Employee Range",
-            "Company Revenue($)",
-            "Company Industry",
-            "Other Locations",
-            "Facebook URL",
-            "LinkedIn URL",
-            "Instagram URL",
-            "Company Board Line Number",
-        ],
-        "icon": "🏢",
-    },
-    {
-        "name": "Technographic Profiling & Est Spend Potential",
-        "cols": [
-            "Tech Install",
-            "Company_Annual_ICT_Spending_Bucket",
-            "Company_Annual_SW_Spending_Bucket",
-            "Company_Annual_HW_Spending_Bucket",
-            "Company_Annual_Telco_Spending_Bucket",
-            "Company_Annual_IT_Services_Spending_Bucket",
-            "Spend_Potential_Tier",
-            "Spend_Summary",
-        ],
-        "icon": "🖥️",
-    },
-    {
-        "name": "Intent Signal Analysis",
-        "cols": [
-            "Intent_Domain_1",
-            "Score_1",
-            "Domain_1_Top_Keywords (Top 5)",
-            "Intent_Domain_2",
-            "Score_2",
-            "Domain_2_Top_Keywords (Top 5)",
-            "Intent_Domain_3",
-            "Score_3",
-            "Domain_3_Top_Keywords (Top 5)",
-            "Competitor_Products_Searched",
-            "Intent_Priority_Tier",
-            "Intent_Summary",
-        ],
-        "icon": "🧠",
-    },
-    {
-        "name": "Financial Insights",
-        "cols": [
-            "Financial Summary",
-            "Revenue Growth",
-            "Net Income Change",
-            "Operating Cash Flow Change",
-            "CapEx Change",
-            "EPS Change",
-            "Funding Amount($)",
-        ],
-        "icon": "💰",
-    },
-    {
-        "name": "Growth & Risk Signals",
-        "cols": ["Signal Type", "Signal Details", "Signal Links"],
-        "icon": "📈",
-    },
+TASKS = [
+    {"name": "Website Extraction", "icon": "🌐", "cols": ["Company Name", "Official Website"]},
+    {"name": "Entity Resolution & Data Cleansing", "icon": "🧹", "cols": ["Junk Flag (Yes/No)", "Junk Reason", "Status"]},
+    {"name": "Firmographic Enrichment", "icon": "🏢", "cols": ["Company Overview", "Industry / Segment", "Country / Market", "Headquarter Location", "Other Locations", "Employee Range", "Revenue Range (USD)", "Founding Year", "Company LinkedIn", "Company Board Line Number"]},
+    {"name": "Technographic Profiling & Est Spend Potential", "icon": "🖥️", "cols": ["Tech Stack", "Annual Marketing Spend Range (USD)", "Annual Advertising Spend Range (USD)"]},
+    {"name": "Intent Signal Analysis", "icon": "🧠", "cols": ["Advertising Intent Segment", "Intent Score (0-100)", "Intent Recency (Days)"]},
+    {"name": "Contact Information Enrichment", "icon": "👥", "cols": [f"Contact {i} {field}" for i in (1,2) for field in ("Name", "Title", "Seniority", "Business Email", "Phone Number", "Email Status")]},
+    {"name": "Growth & Risk Signals", "icon": "📈", "cols": ["Growth Signal Category", "Growth Source Headline", "Growth Signal Details", "Growth Signal Timing", "Growth Source Link"]},
 ]
 
+STEP_LOGS = [['🎯 Initializing Website Extraction Utility Agent.', '🌐 Extracting company websites via Google Search Crawler and LLM ranking...', '🔗 Identifying official domain and key web properties (regional sites, subdomains, social handles).', '✅ Website extracted successfully.'], ['🧩 Performing entity resolution — UID generation, fuzzy matching variants, and deduplication across sources.', '🧹 Checking company names, websites and mandatory fields.', '🔤 Standardizing company names, domains and country values.', '🔎 Checking for duplicate records within the uploaded batch.', '📌 Locking canonical entity records for downstream enrichment.', '🚫 Flagging invalid, junk and duplicate records for exclusion.', '🧪 Reviewing data quality and integrity.', '✅ Cleansing completed — review excluded records in the results panel.'], ['🚀 Initializing Firmographic Enrichment Agent.....', '📞 Hitting vendor firmographic APIs with the canonical Company UID, Name and Domain.', '🏛️ Extracting legal name, founding year, HQ location, and global office footprint.', '👥 Reconciling employee range and revenue bands from multiple data providers.', '🏭 Classifying industry, sub-industry, and key segments', '📰 Crawling company website sections — About Us, Newsroom, Product & Services, Contact Us.', '🧠 Converting unstructured page content into structured company overview and positioning signals.', '🧪 Reviewing data quality and integrity.', '✅ Firmographic snapshot enriched successfully.'], ['🧪 Initializing Technographic + Spend Agent...', '🔌 Hitting technographic vendor APIs and public fingerprints for the detected domains.', '🌐 Running website crawlers to detect e-commerce platforms, advertising pixels, tags and digital channels.', '🗂️ Mapping raw product names into normalized categories (CRM, Marketing Automation, AdTech, E-commerce, Advertising Pixels).', '📊 Assessing digital maturity based on marketing stack depth and advertising technology adoption.', '🌐 Fetching third-party modeled spend ranges for marketing and advertising.', '📊 Normalizing spend buckets into consistent annual ranges for account planning.', '🧪 Reviewing data quality and integrity.', '✅ Technology stack and estimated spend profile prepared'], ['🧠 Initializing Intent Analysis Agent...', '🌐 Fetching intent signals from external vendor data APIs.', '🔍 Processing aggregated behavioral signals across paid social, video advertising, social commerce and customer acquisition.', '📊 Analyzing keyword frequency, recency, and surge patterns from vendor feeds.', '🧠 Leveraging LLM reasoning to contextualize keywords, infer buying themes, and map signals to standardized advertising domains.', '🏷️ Scoring intent strength using vendor-provided models and signal depth.', '🧩 Identifying competing advertising platforms based on observed research behavior.', '⏱️ Determining buying-stage and intent priority tier.', '🧪 Reviewing data quality and integrity.', '✅ Third-party intent signals identified'], ['👥 Initializing Contact Information Enrichment Agent...', '📞 Hitting vendor APIs to retrieve relevant contacts across marketing, advertising, media, growth and e-commerce functions.', '🎯 Prioritizing decision-makers by job function, title and seniority.', '📧 Retrieving business emails and phone numbers.', '🔎 Reviewing contact completeness and available verification status.', '🧩 Consolidating relevant contacts into the account profile.', '✅ Contact information prepared'], ['🛰️ Initializing Growth & Risk Signal Detection Agent for "{company}"...', '📰 Fetching last 12 months of news, press releases, blogs and regulatory disclosures mentioning "{company}".', '🧽 Deduplicating articles and filtering for high-relevance company events.', '🧠 Running LLM-based theme classification using the GTM taxonomy.', '📌 Identifying growth events and strategic initiatives relevant to marketing and advertising.', '📊 Adding context from strategic outlook, customer and market focus, and competitor actions.', '🔗 Attaching source URL, timestamp and theme/sub-theme label to each signal.', '🧪 Reviewing data quality and integrity.', '✅ Prioritized growth signal cards prepared for "{company}".']]
 
-# ---------------------------
-# Static signal counts per company
-# ---------------------------
-STATIC_SIGNAL_COUNTS: Dict[str, Dict[str, int]] = {
-    "A-Mark Precious Metals": {
-        "firmo_signals": 41,
-        "web_signals": 7,
-        "tech_signals": 3,
-        "fin_signals": 12,
-        "growth_signals": 5,
-    },
-    "VeriSign": {
-        "firmo_signals": 42,
-        "web_signals": 9,
-        "tech_signals": 7,
-        "fin_signals": 13,
-        "growth_signals": 3,
-    },
-    "Allied Fire Protection": {
-        "firmo_signals": 41,
-        "web_signals": 8,
-        "tech_signals": 7,
-        "fin_signals": 0,
-        "growth_signals": 3,
-    },
-    "Aroma360": {
-        "firmo_signals": 42,
-        "web_signals": 8,
-        "tech_signals": 20,
-        "fin_signals": 0,
-        "growth_signals": 2,
-    },
-    "Sigmatron International": {
-        "firmo_signals": 41,
-        "web_signals": 7,
-        "tech_signals": 1,
-        "fin_signals": 2,
-        "growth_signals": 3,
-    },
-    "Wolfspeed": {
-        "firmo_signals": 41,
-        "web_signals": 8,
-        "tech_signals": 8,
-        "fin_signals": 13,
-        "growth_signals": 5,
-    },
-    "VF Corporation": {
-        "firmo_signals": 42,
-        "web_signals": 8,
-        "tech_signals": 6,
-        "fin_signals": 6,
-        "growth_signals": 5,
-    },
-}
-
-
-def get_static_counts(company: str) -> Dict[str, int] | None:
-    """Case-insensitive lookup of static signal counts for a company."""
-    if not company:
-        return None
-    c_lower = company.strip().lower()
-    for name, counts in STATIC_SIGNAL_COUNTS.items():
-        if name.lower() == c_lower:
-            return counts
-    return None
-
-
-
-# ---------------------------
-# Agentic log definitions
-# ---------------------------
-def get_agentic_steps(task_name: str, company: str) -> List[Dict[str, str]]:
-    c = company or "the selected company"
-    name = task_name.strip().lower()
-    counts = get_static_counts(company)
-
-    def fmt_counts(keys_labels):
-        if not counts:
-            return ""
-        parts = []
-        for key, label in keys_labels:
-            val = counts.get(key)
-            if isinstance(val, (int, float)) and val > 0:
-                parts.append(f"{val} {label}")
-        if not parts:
-            return ""
-        return " (" + ", ".join(parts) + ")."
-
-    if name == "website extraction":
-        suffix = fmt_counts([("web_signals", "web touchpoints")])
-        steps = [
-            {"cls": "title", "text": "STEP 1 — Website & Entity Resolution Phase"},
-            {"cls": "info",  "text": f"🧾 User input: \"{c}\""},
-            {"cls": "info",  "text": "🎯 Initializing Website Extraction Utility Agent."},
-            {"cls": "info",  "text": "🌐 Extracting company websites via Google Search Crawler and LLM ranking..."},
-            {"cls": "info",  "text": "🔗 Identifying official domain and key web properties (regional sites, subdomains, social handles)."},
-            {"cls": "info",  "text": "🧩 Performing entity resolution — UID generation, fuzzy matching variants, and deduplication across sources."},
-            {"cls": "info",  "text": f"📌 Locking canonical entity record for \"{c}\" for downstream enrichment."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ Website set & canonical company ID created successfully{suffix}"},
-        ]
-
-    elif name == "data cleansing, standardization & in-batch deduplication":
-        steps = [
-            {"cls": "title", "text": "STEP 2 — Data Cleansing & Validation"},
-            {"cls": "info", "text": "🧹 Checking company names, websites, email formats and mandatory fields."},
-            {"cls": "info", "text": "🔤 Standardizing company names, domains and country values."},
-            {"cls": "info", "text": "🔎 Checking for duplicate records within the uploaded batch."},
-            {"cls": "info", "text": "🚫 Flagging invalid, junk and duplicate records for exclusion."},
-            {"cls": "success", "text": "✅ Cleansing completed — review excluded records in the results panel."},
-        ]
-
-    elif name == "firmographic enrichment":
-        suffix = fmt_counts([
-            ("firmo_signals", "firmographic attributes"),
-            ("web_signals", "website-derived fields"),
-        ])
-        steps = [
-            {"cls": "title", "text": "STEP 2 — Firmographic Enrichment Phase"},
-            {"cls": "info",  "text": f"🚀 Initializing Firmographic Enrichment Agent for \"{c}\"..."},
-            {"cls": "info",  "text": "📞 Hitting vendor firmographic APIs with the canonical Company UID, Name and Domain."},
-            {"cls": "info",  "text": "🏛️ Extracting legal name, founding year, HQ location, and global office footprint."},
-            {"cls": "info",  "text": "👥 Reconciling employee range and revenue bands from multiple data providers."},
-            {"cls": "info",  "text": f"🏭 Classifying industry, sub-industry, and key segments for \"{c}\"."},
-            {"cls": "info",  "text": "📰 Crawling company website sections — About Us, Newsroom, Product & Services, Contact Us."},
-            {"cls": "info",  "text": "🧠 Converting unstructured page content into structured fields: company overview, solution areas, ICP hints, and positioning signals."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ Firmographic snapshot enriched successfully{suffix}"},
-        ]
-
-    elif name == "technographic profiling & est spend potential":
-        suffix = fmt_counts([("tech_signals", "technographic signals")])
-        steps = [
-            {"cls": "title", "text": "STEP 3 — Technographic Profiling & Estimated Spend Potential Phase"},
-            {"cls": "info",  "text": f"🧪 Initializing Technographic + Spend Agent for \"{c}\"..."},
-            {"cls": "info",  "text": "🔌 Hitting technographic vendor APIs and public fingerprints for the detected domains."},
-            {"cls": "info",  "text": "🗂️ Mapping raw product names into normalized product categories (CRM, Marketing Automation, Cloud, Data, Security, etc.)."},
-            {"cls": "info",  "text": "📊 Estimating tech maturity level based on stack depth, cloud adoption and modern tool usage."},
-            {"cls": "info",  "text": "🌐 Fetching third-party modeled spend ranges for ICT, software, hardware, telco, and IT services."},
-            {"cls": "info",  "text": "📊 Normalizing spend buckets into consistent annual ranges for account planning."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ Technology stack and estimated spend profile prepared for \"{c}\"."},
-        ]
-
-    elif name == "intent signal analysis":
-        steps = [
-            {"cls": "title", "text": "STEP 4 — Intent Signal Analysis"},
-            {"cls": "info",  "text": f"🧠 Initializing Intent Analysis Agent for \"{c}\"..."},
-            {"cls": "info",  "text": "🌐 Fetching intent signals from external vendor data APIs."},
-            {"cls": "info",  "text": "🔍 Processing aggregated behavioral signals across priority technology domains (e.g., Networking, Digital Infrastructure, IoT & Edge, Security, etc)."},
-            {"cls": "info",  "text": "📊 Analyzing keyword frequency, recency, and surge patterns from vendor feeds."},
-            {"cls": "info",  "text": "🧠 Leveraging LLM reasoning to contextualize keywords, infer buying themes, and map signals to standardized technology domains."},
-            {"cls": "info",  "text": "🏷️ Scoring intent strength using vendor-provided models and signal depth."},
-            {"cls": "info",  "text": "🧩 Identifying competing vendors and products based on observed research behavior."},
-            {"cls": "info",  "text": "⏱️ Determining buying-stage and intent priority tier."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ High-confidence third-party intent signals identified for \"{c}\"."},
-        ]
-
-    elif name == "financial insights":
-        suffix = fmt_counts([("fin_signals", "financial metrics & growth indicators")])
-        steps = [
-            {"cls": "title", "text": "STEP 5 — Financial Insights Phase"},
-            {"cls": "info",  "text": f"💹 Initializing Financials Enrichment Agent for \"{c}\"..."},
-            {"cls": "info",  "text": "🌍 Hitting public financial APIs / filings aggregators using the canonical legal entity."},
-            {"cls": "info",  "text": "🧽 Filtering returned records to the focal company and most recent filings."},
-            {"cls": "info",  "text": "📑 Extracting last 3 years (and latest quarters where available) of revenue, EBITDA, net income and operating cash flow."},
-            {"cls": "info",  "text": "📈 Computing YoY and QoQ growth rates for revenue, profitability and cash flow."},
-            {"cls": "info",  "text": "🧮 Deriving financial health & momentum indicators (growth, profitability, leverage and liquidity)."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ Financial summary and growth metrics prepared for scoring engines{suffix}"},
-        ]
-
-    elif name == "growth & risk signals":
-        suffix = fmt_counts([("growth_signals", "news-based growth & risk signals")])
-        steps = [
-            {"cls": "title", "text": "STEP 6 — Growth & Risk Signal Detection Phase"},
-            {"cls": "info",  "text": f"🛰️ Initializing Growth & Risk Signal Detection Agent for \"{c}\"..."},
-            {"cls": "info",  "text": f"📰 Fetching last 12 months of news, press releases, blogs and regulatory disclosures mentioning \"{c}\"."},
-            {"cls": "info",  "text": "🧽 Deduplicating articles and filtering for high-relevance company events."},
-            {"cls": "info",  "text": "🧠 Running LLM-based theme classification using the GTM taxonomy (Growth Signals, Financials, Risk, Strategic Outlook, Customer & Market, Competitor, ESG, Challenges)."},
-            {"cls": "info",  "text": "📌 Highlighting Growth Signal sub-themes: Acquisition & Mergers, Awards & Industry Recognition, Business Expansion, Leadership Changes, New Product/Technology Launches, Fundings & Capital Raises."},
-            {"cls": "info",  "text": "⚠️ Capturing Risk-oriented themes: Regulatory/Legal/Compliance, ESG & Sustainability, Bankruptcy & Financial Distress."},
-            {"cls": "info",  "text": "💰 Enriching Financials-related news: Revenue & Earnings, Profitability & Dividends, Debt & Liquidity."},
-            {"cls": "info",  "text": "📊 Adding context from Strategic Outlook, Customer/Market focus, Competitor actions and Business Pain Points."},
-            {"cls": "info",  "text": "🔗 For each signal, attaching source URL, timestamp, sentiment and theme/sub-theme label."},
-            {"cls": "info",  "text": "🧪 Data quality validation completed. No anomalies or integrity issues detected."},
-            {"cls": "success","text": f"✅ Prioritized growth & risk signal cards prepared for \"{c}\"{suffix}"},
-        ]
-
-    else:
-        steps = [
-            {"cls": "title",  "text": f"Running Agentic Step for {task_name}"},
-            {"cls": "info",   "text": "Orchestrating specialized agents for this capability..."},
-            {"cls": "success","text": "✅ Step completed."},
-        ]
-
-    steps.append({"cls": "meta", "text": "Background execution completed just now."})
-    return steps
+def get_agentic_steps(task_name, company, record=None, batch=None):
+    """Describe workbook-backed data processing, not unexecuted vendor requests."""
+    i = next(i for i, task in enumerate(TASKS) if task["name"] == task_name)
+    total = len(batch) if isinstance(batch, pd.DataFrame) else 0
+    accepted = int((~_excluded_mask(batch)).sum()) if total else 0
+    excluded = total - accepted
+    steps = [
+        [
+            "Initialize website identification and source-field validation.",
+            "Inspect company names, inbound URLs and available domain attributes.",
+            "Normalize URL structure and compare company-to-domain consistency.",
+            "Review alternate domain evidence and resolve the preferred company website.",
+            "Check missing or conflicting website identifiers for review.",
+            "Prepare the canonical website reference for downstream enrichment.",
+            "Website identification review completed.",
+        ],
+        [
+            "Initialize entity resolution and lead-quality checks.",
+            f"Validate {total} incoming company records against mandatory fields.",
+            "Normalize company names and compare duplicate name/domain candidates.",
+            "Apply the supplied junk flags and documented exclusion reasons.",
+            f"Classify {accepted} accepted and {excluded} excluded records.",
+            "Retain accepted canonical company IDs for Customer 360 preparation.",
+            "Validate reconciliation between incoming, accepted and excluded counts.",
+            "Entity resolution and cleansing review completed.",
+        ],
+        [
+            "Initialize firmographic attribute review and mapping.",
+            "Check company identity, industry classifications and headquarters evidence.",
+            "Standardize location, market, company size and revenue-range formats.",
+            "Reconcile company overview and geographical footprint attributes.",
+            "Check completeness of founding-year and corporate contact fields.",
+            "Apply consistency checks to structured firmographic information.",
+            "Prepare the firmographic Customer 360 profile.",
+            "Firmographic review completed.",
+        ],
+        [
+            "Initialize technographic and advertising-spend profiling.",
+            "Inspect supplied advertising, CRM, analytics and commerce technology fields.",
+            "Map technology names to a consistent functional taxonomy.",
+            "Review advertising pixels, measurement tags and channel coverage.",
+            "Assess technology-stack completeness and platform consistency.",
+            "Normalize estimated marketing-spend and advertising-spend ranges separately.",
+            "Verify that modeled spend is presented as an estimate, not a confirmed budget.",
+            "Prepare unified technographic and spend attributes for Customer 360.",
+            "Technographic and spend profiling completed.",
+        ],
+        [
+            "Initialize intent-signal normalization and classification.",
+            "Inspect the available intent category and sub-intent columns.",
+            "Map interest topics to a standardized advertising-intent taxonomy.",
+            "Review relative intent strength where category scores are available.",
+            "Associate each category with its supporting sub-intent themes.",
+            "Validate the consistency of category scores and underlying topics.",
+            "Keep intent strength separate from signal recency for downstream BANT analysis.",
+            "Prepare the structured intent profile; omit unavailable score fields.",
+            "Intent-signal review completed.",
+        ],
+        [
+            "Initialize marketing contact coverage and role qualification.",
+            "Inspect mapped decision-maker names, functions and titles.",
+            "Standardize seniority and marketing-relevance classifications.",
+            "Check availability and formatting of contact channels.",
+            "Review record completeness without assuming email or phone verification.",
+            "Associate contact coverage with canonical company identifiers.",
+            "Prepare the contact profile for the account view.",
+            "Contact enrichment review completed.",
+        ],
+        [
+            "Initialize growth-event evidence review and classification.",
+            "Inspect the available growth-event headlines and source references.",
+            "Map observed events to growth, expansion and campaign-related themes.",
+            "Review source descriptions for company and event relevance.",
+            "Check the available timing context without inventing publication dates.",
+            "Attach source URLs when supplied; do not infer external verification.",
+            "Preserve growth-event context for account research and BANT timing.",
+            "Prepare the evidence cards for the account preview.",
+            "Growth-signal review completed.",
+        ],
+    ][i]
+    return ([{"cls": "title", "text": f"STEP {i+1} — {task_name}"}]
+            + [{"cls": "success" if j == len(steps)-1 else "info", "text": step}
+               for j, step in enumerate(steps)]
+            + [{"cls": "meta", "text": "Review based on supplied batch fields."}])
 
 
-# ---------------------------
-# Utility helpers
-# ---------------------------
+def generate_detailed_log(step_key, company_display, website_display="", csafe="", original_raw_log=None, run_ts=None):
+    return f"WORKBOOK-BACKED ENRICHMENT ACTIVITY LOG\nTimestamp: {run_ts or datetime.datetime.now()}\nCompany: {company_display}\nTask: {step_key}\nWebsite: {website_display}\n\n{original_raw_log or ''}\n"
+
 def pretty_label(col: str) -> str:
     """Cleans up a column name for display."""
     return col.replace("_", " ").title()
@@ -1496,46 +1170,164 @@ def task_name_to_step_key(task_name: str) -> str:
     return m.get(task_name, task_name.lower().replace(" ", "_"))
 
 
-def _cleansing_review_html(batch_df: pd.DataFrame) -> str:
-    """Batch-level exception review, independent of the representative account."""
-    if batch_df is None or batch_df.empty:
-        return "<div class='output-box'>No batch records to review.</div>"
-    # Demo classification; never represent these sample rules as vendor validation.
-    flagged = []
-    seen = set()
-    for idx, r in batch_df.iterrows():
-        company = str(r.get("company_name", r.get("Company Name", "")) or "").strip()
-        domain = str(r.get("Official Domain", r.get("website", "")) or "").strip()
-        reason = None
-        if not company or company.lower() in ("nan", "none", "unknown", "test", "n/a"):
-            reason = "Missing / junk company name"
-        elif company.lower() in seen:
-            reason = "Duplicate within uploaded batch"
-        elif not domain or domain.lower() in ("nan", "none", "n/a"):
-            reason = "Missing company website"
-        if reason:
-            flagged.append((idx + 1, company or "(blank)", reason))
-        elif company:
-            seen.add(company.lower())
-    rows = "".join(
-        f"<tr><td>{n}</td><td>{html.escape(name)}</td><td>{html.escape(reason)}</td><td>Excluded</td></tr>"
-        for n, name, reason in flagged
-    )
-    if not rows:
-        rows = "<tr><td colspan='4'>No issues detected in the uploaded data.</td></tr>"
-    return (
-        "<div class='output-box'>"
-        f"<strong>Batch validation summary</strong><p>Received: {len(batch_df)} | "
-        f"Accepted: {len(batch_df)-len(flagged)} | Excluded: {len(flagged)}</p>"
-        "<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'>"
-        "<thead><tr><th>Row</th><th>Company</th><th>Reason</th><th>Status</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table></div></div>"
-    )
+def _regional_locations(raw):
+    parts = re.split(r"[•]", raw.replace("<br>", "\n"))
+    if len(parts) < 2:
+        return html.escape(raw).replace("\n", "<br>")
+    groups = {}
+    for part in parts[1:]:
+        item = part.strip()
+        if not item:
+            continue
+        low = item.lower()
+        region = "US Sites" if re.search(r"\busa\b|united states", low) else "Other Americas" if any(x in low for x in ("canada", "brazil", "mexico")) else "EMEA" if any(x in low for x in ("united kingdom", "switzerland", "germany", "france")) else "APAC" if any(x in low for x in ("india", "singapore", "china", "australia")) else "Other Sites"
+        groups.setdefault(region, []).append(item)
+    return "".join(f"<div style='margin-top:8px'><b>{region}</b></div>" + "<br>".join("• " + html.escape(item) for item in items) for region, items in groups.items())
+
+def _excluded_mask(batch):
+    return batch["Junk Flag (Yes/No)"].fillna("").astype(str).str.strip().str.lower().eq("yes")
+
+def _representative(batch):
+    if batch is None or batch.empty or not {"Company Name", "Junk Flag (Yes/No)"}.issubset(batch.columns):
+        return pd.DataFrame()
+    accepted = batch.loc[~_excluded_mask(batch)]
+    preferred = accepted[accepted["Company Name"].astype(str).str.strip().str.lower().eq("alt")]
+    return preferred.head(1) if not preferred.empty else accepted.head(1)
+
+def _cleansing_review_html(batch_df):
+    """Show exclusions with an explicit status derived from the junk flag."""
+    excluded = batch_df.loc[_excluded_mask(batch_df)]
+    accepted = len(batch_df) - len(excluded)
+    st.session_state["batch_counts"] = (accepted, len(excluded))
+    rows = []
+    for _, record in excluded.iterrows():
+        reason = display_value(record.get("Junk Reason"))
+        status = "Excluded"  # The supplied Status column is empty for accepted rows.
+        cols = (record.get("Company ID"), record.get("Company Name"), reason, status)
+        rows.append("<tr>" + "".join(f"<td>{html.escape(display_value(value))}</td>" for value in cols) + "</tr>")
+    body = "".join(rows) or "<tr><td colspan='4'>No exclusions recorded.</td></tr>"
+    return ("<div class='output-box'><b>Batch validation summary</b>"
+            f"<p>Received: {len(batch_df)} | Accepted: {accepted} | Excluded: {len(excluded)}</p>"
+            "<p style='font-size:12px;color:#64748b;'>Accepted records have status: Accepted. "
+            "The table below shows cleansing exceptions only.</p>"
+            "<div style='overflow-x:auto'><table style='width:100%'>"
+            "<thead><tr><th>Company ID</th><th>Company</th><th>Exclusion Reason</th><th>Status</th></tr></thead>"
+            f"<tbody>{body}</tbody></table></div></div>")
 
 
-# ---------------------------
-# Main page
-# ---------------------------
+def _reset_enrichment_state(clear_upload=False, reset_widget=False):
+    """Clear the in-session pipeline; the reference Excel file is never an upload."""
+    keys = [
+        "pipeline_triggered", "pipeline_has_run", "batch_status_override",
+        "batch_held", "batch_counts", "stop_requested", "pipeline_company",
+        "pipeline_csafe", "customer360_filtered", "consolidated_log_text",
+        "batch_received_at", "last_pipeline_run_at", "detailed_logs_list",
+        "c360_ingested_batch_key", "c360_session_table",
+        "update_prompt_input",
+    ]
+    if clear_upload:
+        keys.extend(["uploaded_df", "active_upload_key", "bundled_input_active"])
+    for key in keys:
+        st.session_state.pop(key, None)
+    for i in range(len(TASKS)):
+        for prefix in ("task_done_", "result_html_", "log_", "detailed_log_", "exp_"):
+            st.session_state.pop(f"{prefix}{i}", None)
+    st.session_state["placeholders"] = {}
+    if reset_widget:
+        # Changing the key recreates the file uploader with no selected file.
+        st.session_state["intake_uploader_generation"] = (
+            st.session_state.get("intake_uploader_generation", 0) + 1
+        )
+
+
+def _c360_grouped_preview_html(frame):
+    """Single scrollable C360 table, with Excel-like grouped headers in enrichment order."""
+    from collections import OrderedDict
+    groups = OrderedDict([
+        ("Lead Identity & Website", ("#61329a", "#f1e9ff", [
+            "Company ID", "Company Name", "Status", "Official Website", "Resolved Official Website",
+        ])),
+        ("Firmographic Enrichment", ("#2563a6", "#eaf3ff", [
+            "Company Overview", "Industry / Segment", "Country / Market", "Headquarter Location",
+            "Company City", "Company State", "Other Locations", "Employee Range",
+            "Revenue Range (USD)", "Founding Year", "Company LinkedIn", "Company Board Line Number",
+        ])),
+        ("Technographic & Spend", ("#0c766f", "#e4f8f4", [
+            "Marketing / CRM Platforms", "AdTech Platforms", "E-commerce Technology",
+            "Advertising Pixels / Tags", "Digital Presence / Channels", "Tech Stack",
+            "Estimated Annual Marketing Spend (USD)", "Estimated Annual Marketing Spend Range (USD)",
+            "Estimated Annual Advertising Spend (USD)", "Estimated Annual Advertising Spend Range (USD)",
+            "Advertising Spend Tier",
+        ])),
+        ("Intent Signals", ("#a15d0a", "#fff4dc", [
+            "Intent Category 1", "Intent Category 1 Score (0-100)",
+            "Intent Category 1 Sub-Intent 1", "Intent Category 1 Sub-Intent 2", "Intent Category 1 Sub-Intent 3",
+            "Intent Category 2", "Intent Category 2 Score (0-100)",
+            "Intent Category 2 Sub-Intent 1", "Intent Category 2 Sub-Intent 2", "Intent Category 2 Sub-Intent 3",
+            "Intent Category 3", "Intent Category 3 Score (0-100)",
+            "Intent Category 3 Sub-Intent 1", "Intent Category 3 Sub-Intent 2", "Intent Category 3 Sub-Intent 3",
+            "Advertising Intent Segment", "Intent Score (0-100)", "Intent Recency (Days)",
+        ])),
+        ("Contact Enrichment", ("#8b3a72", "#fdebf6", [
+            "Contact 1 Name", "Contact 1 Title", "Contact 1 Seniority", "Contact 1 Business Email",
+            "Contact 1 Phone Number", "Contact 1 Email Status", "Contact 2 Name", "Contact 2 Title",
+            "Contact 2 Seniority", "Contact 2 Business Email", "Contact 2 Phone Number", "Contact 2 Email Status",
+        ])),
+        ("Growth & Risk Signals", ("#42742d", "#ecf8e7", [
+            "Growth Signal Category", "Growth Source Headline", "Growth Signal Details",
+            "Growth Signal Timing", "Growth Evidence Source Type", "Growth Source Link",
+        ])),
+    ])
+    used = set()
+    sections = []
+    for label, (dark, light, names) in groups.items():
+        columns = [name for name in names if name in frame.columns and name not in used]
+        if columns:
+            sections.append((label, dark, light, columns))
+            used.update(columns)
+    remainder = [name for name in frame.columns if name not in used and not name.startswith("_")]
+    if remainder:
+        sections.append(("Other Customer 360 Attributes", "#475569", "#f1f5f9", remainder))
+
+    first = ''.join(
+        f'<th class="group" colspan="{len(cols)}" style="background:{dark}">{html.escape(label)}</th>'
+        for label, dark, light, cols in sections
+    )
+    second = ''.join(
+        f'<th class="field" style="background:{light}">{html.escape(name)}</th>'
+        for _, dark, light, cols in sections for name in cols
+    )
+    ordered = [name for _, _, _, cols in sections for name in cols]
+    rows = []
+    for _, record in frame.iterrows():
+        cells = []
+        for name in ordered:
+            value = record.get(name)
+            formatted = html.escape(display_value(value))
+            if name in ("Official Website", "Resolved Official Website", "Growth Source Link", "Company LinkedIn"):
+                url = str(value).strip() if pd.notna(value) else ""
+                if url.startswith(("https://", "http://")):
+                    formatted = f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(url)}</a>'
+            cells.append(f'<td>{formatted}</td>')
+        rows.append('<tr>' + ''.join(cells) + '</tr>')
+    return f"""
+    <style>
+      .c360-preview-wrap {{max-width:100%;overflow:auto;max-height:460px;border:1px solid #dce3ed;border-radius:11px;background:white;margin:8px 0 16px;}}
+      .c360-preview-table {{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-family:Inter,Arial,sans-serif;}}
+      .c360-preview-table th,.c360-preview-table td {{border-right:1px solid #edf0f5;border-bottom:1px solid #e8ecf3;padding:10px 12px;text-align:left;vertical-align:top;min-width:165px;max-width:280px;overflow-wrap:anywhere;white-space:normal;font-size:11px;line-height:1.5;}}
+      .c360-preview-table th.group {{color:white;font-size:12px;font-weight:750;letter-spacing:.2px;position:sticky;top:0;z-index:3;}}
+      .c360-preview-table th.field {{color:#263142;font-size:11px;font-weight:700;position:sticky;top:36px;z-index:2;}}
+      .c360-preview-table tr:nth-child(even) td {{background:#fafbff;}}
+      .c360-preview-table tr:hover td {{background:#f5f0ff;}}
+      .c360-preview-table a {{color:#7500c0;text-decoration:underline;}}
+    </style>
+    <div class="c360-preview-wrap"><table class="c360-preview-table">
+      <thead><tr>{first}</tr><tr>{second}</tr></thead>
+      <tbody>{''.join(rows)}</tbody>
+    </table></div>
+    """
+
+
 def data_engineer_page():
     try:
         st.set_page_config(
@@ -1545,26 +1337,19 @@ def data_engineer_page():
         pass
 
     st.markdown(_CSS, unsafe_allow_html=True)
+    st.session_state.setdefault("intake_uploader_generation", 0)
 
     # ------------------------------------
     # Read Excel path from environment
     # ------------------------------------
     from pathlib import Path
     BASE_DIR = Path(__file__).resolve().parent
-    excel_path = BASE_DIR / "Files" / "b2b_agentic_streamlit_demo_data.xlsx"
+    # No bundled workbook is loaded as an active intake batch.
 
-    try:
-        df = pd.read_excel(excel_path, sheet_name="Customer360")
-    except Exception as e:
-        st.error(f"Failed to load Excel file from path: {excel_path}")
-        st.error(str(e))
-        df = pd.DataFrame()
-
-    # Preserve enriched reference records independently of the uploaded intake batch.
-    customer360_df = df.copy()
+    customer360_df = pd.DataFrame()
     uploaded_batch_df = st.session_state.get("uploaded_df")
 
-    simulate_time_per_step = 0.7
+    simulate_time_per_step = 0.30
 
     # --- Session State Defaults ---
     if "placeholders" not in st.session_state or not isinstance(
@@ -1577,8 +1362,7 @@ def data_engineer_page():
         st.session_state.scope = "ingest"
     if "last_selected_company" not in st.session_state:
         st.session_state.last_selected_company = None
-    if "main_view" not in st.session_state:
-        st.session_state.main_view = "lead"
+    st.session_state.main_view = "lead"
     if "insight_scope" not in st.session_state:
         st.session_state.insight_scope = "Chat"
     if "insight_content_type" not in st.session_state:
@@ -1648,12 +1432,19 @@ def data_engineer_page():
                     uploaded_file = st.file_uploader(
                         "Upload data file",
                         type=["xlsx", "xls", "csv"],
-                        key="data_file_uploader",
+                        key=f"data_file_uploader_{st.session_state['intake_uploader_generation']}",
                     )
 
                     if uploaded_file is not None:
+                        if st.button("Clear Uploaded Batch", key="clear_uploaded_batch", use_container_width=True):
+                            _reset_enrichment_state(clear_upload=True, reset_widget=True)
+                            st.rerun()
                         try:
-                            upload_key = (uploaded_file.name, uploaded_file.size, uploaded_file.getvalue()[:128])
+                            upload_key = (
+                                uploaded_file.name,
+                                uploaded_file.size,
+                                uploaded_file.getvalue()[:128],
+                            )
                             if st.session_state.get("active_upload_key") != upload_key:
                                 if uploaded_file.name.lower().endswith((".xlsx", ".xls")):
                                     workbook = pd.ExcelFile(uploaded_file)
@@ -1661,72 +1452,51 @@ def data_engineer_page():
                                     batch = pd.read_excel(workbook, sheet_name=sheet)
                                 else:
                                     batch = pd.read_csv(uploaded_file)
-                                st.session_state["uploaded_df"] = batch
-                                st.session_state["active_upload_key"] = upload_key
-                                st.session_state["pipeline_triggered"] = False
-                                st.session_state["batch_held"] = False
-                                st.session_state["pipeline_has_run"] = False
-                                for j in range(len(TASKS)):
-                                    st.session_state.pop(f"task_done_{j}", None)
-                                    st.session_state.pop(f"result_html_{j}", None)
-                                    st.session_state.pop(f"log_{j}", None)
-                                # Representative company remains independent of uploaded leads.
-                                st.session_state["company_input"] = "AvePoint"
-                        except Exception as e:
-                            st.warning(f"Could not read uploaded file: {e}")
-                    elif st.session_state.get("active_upload_key") is not None:
-                        st.session_state.pop("active_upload_key", None)
-                        st.session_state.pop("uploaded_df", None)
-                        st.session_state["pipeline_triggered"] = False
-                        st.session_state["pipeline_has_run"] = False
+
+                                required = {"Company Name", "Junk Flag (Yes/No)"}
+                                missing = required - set(batch.columns)
+                                if missing:
+                                    st.error("Uploaded file is missing required columns: " + ", ".join(sorted(missing)))
+                                    _reset_enrichment_state(clear_upload=True)
+                                else:
+                                    # Derive consistent review statuses from the supplied junk flag.
+                                    # The original Excel has empty Status cells for accepted rows.
+                                    junk = batch["Junk Flag (Yes/No)"].fillna("").astype(str).str.strip().str.lower()
+                                    batch["Status"] = junk.map(lambda flag: "Excluded" if flag == "yes" else "Accepted")
+                                    _reset_enrichment_state(clear_upload=True)
+                                    st.session_state["uploaded_df"] = batch
+                                    st.session_state["active_upload_key"] = upload_key
+                                    st.session_state["batch_received_at"] = datetime.datetime.now()
+                                    st.session_state["company_input"] = "ALT"
+                        except Exception as exc:
+                            _reset_enrichment_state(clear_upload=True)
+                            st.error(f"Could not read uploaded file: {exc}")
+                    else:
+                        # No explicit upload: no active intake batch, even if the
+                        # reference workbook is committed in Files/ for lead scoring.
+                        if st.session_state.get("active_upload_key") is not None or st.session_state.get("pipeline_has_run"):
+                            _reset_enrichment_state(clear_upload=True)
 
                 st.markdown("<br>", unsafe_allow_html=True)
 
-                
-                from datetime import datetime, timedelta
-
                 if st.session_state.scope == "score":
-
-                    # Latest completed batch = yesterday
-                    latest_batch_date = datetime.now().date() - timedelta(days=1)
-
-                    # Generate last 5 daily batches dynamically
+                    # Daily lead list starts with today's date in India.
+                    latest_batch_date = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date()
                     lead_list_options = [
-                        (
-                            latest_batch_date - timedelta(days=i)
-                        ).strftime("%d %b %Y") + " — Daily Enriched Leads"
+                        (latest_batch_date - datetime.timedelta(days=i)).strftime("%d %b %Y")
+                        + " — Daily Enriched Leads"
                         for i in range(5)
                     ]
 
                     current_lead_list = st.session_state.get(
-                        "lead_list_name",
-                        lead_list_options[0]
+                        "lead_list_name", lead_list_options[0]
                     )
-
-                    # Ensure previous selection is still valid
                     if current_lead_list not in lead_list_options:
                         current_lead_list = lead_list_options[0]
                         st.session_state["lead_list_name"] = current_lead_list
-                    else:
-                        pass
-                
-
-                # if st.session_state.scope == "score":
-                #     lead_list_options = [
-                #         "Q4 2025 — Expansion Accounts",
-                #         "Q4 2025 — Strategic Accounts",
-                #         "Q4 2025 — High-Velocity Mid-Market",
-                #         "Q3 2025 — Renewal & Upsell Candidates",
-                #     ]
-
-                #     current_lead_list = st.session_state.get(
-                #         "lead_list_name", "Q4 2025 — Expansion Accounts"
-                #     )
-
-                    if current_lead_list in lead_list_options:
-                        default_idx = lead_list_options.index(current_lead_list)
-                    else:
-                        default_idx = 0
+                    if st.session_state.get("lead_list_select") not in lead_list_options:
+                        st.session_state["lead_list_select"] = current_lead_list
+                    default_idx = lead_list_options.index(current_lead_list)
 
                     selected_lead_list = st.selectbox(
                         "Lead List",
@@ -1741,7 +1511,7 @@ def data_engineer_page():
                 else:
                     # Keep the existing company_input state for representative
                     # detail expanders, but do not display a company text box.
-                    st.session_state.setdefault("company_input", "AvePoint")
+                    st.session_state.setdefault("company_input", "ALT")
                     selected_company = st.session_state["company_input"]
 
             else:
@@ -1791,36 +1561,6 @@ def data_engineer_page():
     # Existing account detail expanders continue to use Customer360 reference data.
     uploaded_batch_df = st.session_state.get("uploaded_df")
 
-    # --------------------------------
-    # --- TOP NAVIGATION BAR ---
-    # --------------------------------
-    st.markdown("<div class='top-nav-container'>", unsafe_allow_html=True)
-
-    tab_cols = st.columns([0.15, 0.15, 0.7])
-
-    lead_button_type = "primary" if st.session_state.main_view == "lead" else "secondary"
-    insight_button_type = "primary" if st.session_state.main_view == "insight" else "secondary"
-
-    with tab_cols[0]:
-        st.button(
-            "💼 Lead Management",
-            key="nav_lead",
-            type=lead_button_type,
-            on_click=_switch_to_lead,
-            use_container_width=True,
-        )
-
-    with tab_cols[1]:
-        st.button(
-            "💡 Insight Studio",
-            key="nav_insight",
-            type=insight_button_type,
-            on_click=_switch_to_insights,
-            use_container_width=True,
-        )
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
     # ---------------------------
     # --- MAIN PANEL ---
     # ---------------------------
@@ -1828,7 +1568,7 @@ def data_engineer_page():
 
         if st.session_state.scope == "score":
             try:
-                lead_scoring_page(customer360_df)
+                lead_scoring_page()
             except Exception as e:
                 st.error(f"Failed to load Lead Scoring page: {e}")
             return
@@ -1846,15 +1586,33 @@ def data_engineer_page():
         st.markdown(
             "<p class='panel-desc-left'>"
             "This console operationalizes the Customer 360° intelligence layer by orchestrating firmographic, technographic, "
-            "intent, financial, and growth signal enrichment. Each step provides full transparency into agent execution, "
+            "advertising intent, contact, and growth signal enrichment. Each step provides full transparency into agent execution, "
             "data validation, and explainability outputs — ensuring a trusted foundation before downstream lead scoring, "
             "prioritization, and product recommendation."
             "</p>",
             unsafe_allow_html=True,
         )
 
-        # SFDC summary — preserve all existing task cards and expanders below.
-        st.markdown("### Salesforce Lead Intake & Monitoring")
+        # Portfolio overview is separate from the current uploaded lead batch.
+        # Yesterday is the configured display cadence, not an audited run log.
+        local_today = datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        previous_day = local_today - datetime.timedelta(days=1)
+        overview_last_run_date = previous_day.strftime("%d %b %Y")
+        st.markdown(
+            f"""<div style="margin-bottom:16px;">
+                <div style="font-size:23px;font-weight:700;color:#7500c0;margin-bottom:5px;">
+                    Lead Intake &amp; Enrichment Overview
+                </div>
+                <div style="font-size:12px;color:#94a3b8;font-weight:400;">
+                    Last scheduled pipeline run: Yesterday ({overview_last_run_date})
+                </div>
+            </div>""",
+            unsafe_allow_html=True,
+        )
+        total_leads = 7000
+        enriched_leads = 6500
+        bant_leads = 5000
+        high_priority_leads = 2500
         dashboard_html = """
         <style>
         .sfdc-dashboard {max-width:1250px;margin:0 0 16px 0;}
@@ -1867,73 +1625,109 @@ def data_engineer_page():
         .sfdc-number {font-size:27px;font-weight:800;color:#21152b;margin:10px 0 2px;line-height:1.1;}
         .sfdc-label {font-size:12px;color:#475569;font-weight:650;}
         .sfdc-help {cursor:help;color:#7500c0;font-weight:800;border:1px solid #d8b4fe;border-radius:50%;display:inline-grid;place-items:center;width:15px;height:15px;font-size:10px;margin-left:4px;}
-        .sfdc-last {margin-top:12px;border:1px solid #e5e7eb;background:#fff;border-radius:10px;overflow:hidden;}
-        .sfdc-last-header {background:#f8fafc;padding:12px 16px;border-bottom:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#1f2937;}
-        .sfdc-last-body {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:16px;}
-        .sfdc-last-label {font-size:11px;color:#64748b;margin-bottom:5px;}
-        .sfdc-last-value {font-size:16px;font-weight:700;color:#21152b;}
         .sfdc-batch {max-width:1250px;margin:0 0 8px 0;}
         .sfdc-actions {max-width:1250px;margin:0;}
         @media(max-width:850px){.sfdc-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
         </style>
         <div class="sfdc-dashboard">
           <div class="sfdc-kpis">
-            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></span><span class="sfdc-pct">100%</span></div><div class="sfdc-number">7,000</div><div class="sfdc-label">Total Leads</div></div>
-            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="sfdc-pct">92.9%</span></div><div class="sfdc-number">6,500</div><div class="sfdc-label">Clean &amp; Enriched Leads <span class="sfdc-help" title="Standardized, quality-checked and enriched records, excluding junk and unusable leads.">i</span></div></div>
-            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 16 2 2 3-4"/></svg></span><span class="sfdc-pct">71.4%</span></div><div class="sfdc-number">5,000</div><div class="sfdc-label">BANT-Prioritized <span class="sfdc-help" title="Leads evaluated and ranked using Budget, Authority, Need and Timeline signals.">i</span></div></div>
-            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="sfdc-pct">35.7%</span></div><div class="sfdc-number">2,500</div><div class="sfdc-label">High-Priority Leads <span class="sfdc-help" title="Highest-ranked leads selected for priority sales outreach based on BANT scores.">i</span></div></div>
-          </div>
-          <div class="sfdc-last">
-            <div class="sfdc-last-header"><span style="display:flex;align-items:center;gap:8px;"><span style="color:#7500c0;font-size:17px;">◷</span>Last Pipeline Execution</span><span style="color:#15803d;font-size:12px;">✓ Completed</span></div>
-            <div class="sfdc-last-body">
-              <div><div class="sfdc-last-label">Last Run</div><div class="sfdc-last-value">26 Nov 2026</div></div>
-              <div><div class="sfdc-last-label">Leads Processed</div><div class="sfdc-last-value">500</div></div>
-              <div><div class="sfdc-last-label">Successfully Enriched</div><div class="sfdc-last-value">485 <span style="font-size:12px;color:#15803d;">(97%)</span></div></div>
-            </div>
+            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></span><span class="sfdc-pct">100%</span></div><div class="sfdc-number">__TOTAL__</div><div class="sfdc-label">Total Leads</div></div>
+            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="sfdc-pct">__ENRICHED_PCT__</span></div><div class="sfdc-number">__ENRICHED__</div><div class="sfdc-label">Clean &amp; Enriched Leads <span class="sfdc-help" title="Standardized, quality-checked and enriched records, excluding junk and unusable leads.">i</span></div></div>
+            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 16 2 2 3-4"/></svg></span><span class="sfdc-pct">__BANT_PCT__</span></div><div class="sfdc-number">__BANT__</div><div class="sfdc-label">BANT-Prioritized <span class="sfdc-help" title="Leads evaluated and ranked using Budget, Authority, Need and Timeline signals. Percentage of clean and enriched leads.">i</span></div></div>
+            <div class="sfdc-kpi"><div class="sfdc-kpi-top"><span class="sfdc-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="sfdc-pct">__HIGH_PCT__</span></div><div class="sfdc-number">__HIGH__</div><div class="sfdc-label">High-Priority Leads <span class="sfdc-help" title="Highest-ranked leads selected for priority sales outreach based on BANT scores. Percentage of clean and enriched leads.">i</span></div></div>
           </div>
         </div>
         """
+        dashboard_html = (dashboard_html
+            .replace("__TOTAL__", f"{total_leads:,}")
+            .replace("__ENRICHED__", f"{enriched_leads:,}")
+            .replace("__BANT__", f"{bant_leads:,}")
+            .replace("__HIGH__", f"{high_priority_leads:,}")
+            .replace("__ENRICHED_PCT__", f"{enriched_leads / total_leads:.1%}")
+            .replace("__BANT_PCT__", f"{bant_leads / enriched_leads:.1%}")
+            .replace("__HIGH_PCT__", f"{high_priority_leads / enriched_leads:.1%}")
+        )
         st.markdown(dashboard_html, unsafe_allow_html=True)
 
         launch_clicked = False
         uploaded_batch = st.session_state.get("uploaded_df")
-        has_batch = st.session_state.get("active_upload_key") is not None and uploaded_batch is not None
+        has_batch = (
+            st.session_state.get("active_upload_key") is not None
+            and isinstance(uploaded_batch, pd.DataFrame)
+            and not uploaded_batch.empty
+        )
+        batch_card = st.empty()
+        def render_batch_card(status):
+            if not has_batch:
+                return
+            count = len(uploaded_batch)
+            filename = html.escape(st.session_state["active_upload_key"][0])
+            received = st.session_state.setdefault("batch_received_at", datetime.datetime.now()).strftime("%d %b %Y, %H:%M")
+            states = {
+                "waiting": ("Lead Batch Ready for Enrichment", "Ready", f"{count:,} leads received. Start the pipeline to review cleansing and enrichment.", "#7500c0", "#f0e7ff", "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"),
+                "held": ("Lead Batch On Hold", "On hold", f"{count:,} leads on hold. No processing has started.", "#b45309", "#fff1dc", "M9 5H6v14h3zM18 5h-3v14h3z"),
+                "processing": ("Processing Lead Batch", "Processing", f"{count:,} leads moving through cleansing and enrichment.", "#7500c0", "#f0e7ff", "M20 4v6h-6M20 10a8 8 0 1 0 0 5"),
+                "complete": ("Lead Batch Processing Complete", "Completed", f"{count:,} leads reviewed through cleansing and enrichment.", "#15803d", "#e5f5eb", "M8 12l3 3 5-6M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"),
+                "stopped": ("Lead Batch Processing Stopped", "Stopped", "Processing did not complete. Run again to retry.", "#b45309", "#fff1dc", "M6 6h12v12H6z"),
+            }
+            title, badge, desc, color, tint, path = states[status]
+            def tile(label, value, fg="#21152b"):
+                return f'<div style="flex:1;min-width:110px;background:#fff;border:1px solid #eee6f5;border-radius:9px;padding:8px 12px;"><div style="font-size:13px;color:#64748b;">{label}</div><div style="font-size:16px;font-weight:750;color:{fg};overflow-wrap:anywhere;">{value}</div></div>'
+            tiles = tile("Leads received", f"{count:,}", "#7500c0") + tile("Source file", filename) + tile("Received on", received)
+            if status == "complete":
+                accepted, excluded = st.session_state.get("batch_counts", (0, 0))
+                tiles += '</div><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">' + tile("Received", f"{count:,}") + tile("Accepted &amp; enriched", f"{accepted:,}", "#15803d") + tile("Excluded in cleansing", f"{excluded:,}", "#b91c1c")
+            pulse = "batch-pulse" if status == "processing" else ""
+            batch_card.markdown(f"""
+<div style="max-width:1250px;border:1px solid #e2d3f5;border-left:4px solid {color};border-radius:14px;background:linear-gradient(120deg,#faf5ff,#ffffff);padding:16px 20px;margin:4px 0;box-shadow:0 3px 12px #6b00b80a;">
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+<div style="width:46px;height:46px;border-radius:12px;background:{tint};color:{color};display:grid;place-items:center;flex-shrink:0;"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg></div>
+<div style="flex:1;min-width:180px;"><div style="font-size:11px;font-weight:700;color:{color};letter-spacing:1px;">LEAD INTAKE</div><div style="font-size:20px;font-weight:750;color:#21152b;">{title}</div><div style="font-size:13px;color:#64748b;">{desc}</div></div>
+<span style="background:{tint};color:{color};padding:6px 12px;border-radius:20px;font-size:12px;font-weight:650;"><span class="{pulse}">&#9679;</span> {badge}</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">{tiles}</div>
+</div>
+""", unsafe_allow_html=True)
         if has_batch:
-            st.markdown(
-                "<div class='sfdc-batch' style='background:#faf4ff;border:1px solid #d7c6ff;border-radius:10px;padding:14px'>"
-                f"<b>🔔 New Lead Batch Received</b><p>{len(uploaded_batch)} leads received and ready for ingestion and enrichment.</p>"
-                f"<span style='font-size:12px;color:#64748b'>File: {html.escape(st.session_state['active_upload_key'][0])}</span></div>",
-                unsafe_allow_html=True,
-            )
-            if not st.session_state.get("pipeline_triggered", False):
-                action_cols = st.columns([1.35, 1.65, 7])
-                with action_cols[0]:
-                    if st.button("Hold Batch", key="hold_batch", use_container_width=True):
-                        st.session_state["batch_held"] = True
-                with action_cols[1]:
-                    if st.button("Trigger Pipeline", key="trigger_batch", type="primary", use_container_width=True):
-                        st.session_state["batch_held"] = False
-                        st.session_state["pipeline_triggered"] = True
-                        launch_clicked = True
-                if st.session_state.get("batch_held"):
-                    st.info("Batch on hold. No processing initiated.")
-            else:
-                st.caption("Batch processing initiated.")
-        if not st.session_state.get("pipeline_triggered", False):
+            # A new browser session starts in Ready status; only an actual pipeline
+            # execution can set the completion state.
+            is_complete = bool(st.session_state.get("pipeline_has_run", False))
+            status = ("complete" if is_complete else
+                      "stopped" if st.session_state.get("batch_status_override") == "stopped" else
+                      "waiting")
+            render_batch_card(status)
+
+            # One clearly defined action at each phase, rather than overlapping
+            # Hold/Trigger/Run Again/Stop buttons.
+            action_col, reset_col, _ = st.columns([1.8, 1.5, 6.7])
+            with action_col:
+                action_label = "↻ Run Enrichment Again" if is_complete else "▶ Run Enrichment"
+                if st.button(action_label, key="start_enrichment", type="primary", use_container_width=True):
+                    _reset_enrichment_state(clear_upload=False)
+                    st.session_state["pipeline_triggered"] = True
+                    launch_clicked = True
+            if is_complete:
+                with reset_col:
+                    if st.button("Reset Results", key="reset_enrichment", use_container_width=True):
+                        _reset_enrichment_state(clear_upload=False)
+                        st.rerun()
+
+        if not has_batch:
+            st.info("No lead batch uploaded.")
             st.markdown("</div>", unsafe_allow_html=True)
             return
 
-        top_cols = st.columns([1.35, 1.65, 7])
-        with top_cols[0]:
-            if st.button("Run Again", key="launch_pipeline", type="secondary", use_container_width=True):
-                launch_clicked = True
-        with top_cols[1]:
-            if st.button(
-                "Stop Process", key="stop_pipeline", type="secondary", use_container_width=True
-            ):
-                st.session_state.stop_requested = True
-
-        st.markdown("<br>", unsafe_allow_html=True)
+        # Keep completed step outputs available during normal widget reruns.
+        # Do not run the pipeline merely because a file has been loaded.
+        representative = _representative(uploaded_batch_df)
+        if representative.empty:
+            st.session_state["batch_status_override"] = "stopped"
+            render_batch_card("stopped")
+            st.warning("Upload an enriched batch with Company Name and Junk Flag (Yes/No), including at least one accepted company.")
+            return
+        selected_company = str(representative.iloc[0]["Company Name"])
+        st.session_state["company_input"] = selected_company
+        st.info(f"Batch-level workflow: {len(uploaded_batch_df):,} uploaded records. Account enrichment preview: {selected_company}.")
 
         # --- Tasks Container ---
         tasks_container = st.container()
@@ -2007,13 +1801,13 @@ def data_engineer_page():
 
 
                 DE_EXPANDER_LABELS = {
-                "Data Cleansing, Standardization & In-Batch Deduplication": "🧹 View Cleansing Exceptions & Review Table",
-                "Website Extraction":                              "🌐 View Extracted Website & Entity Data",
+                "Entity Resolution & Data Cleansing": "🧹 View Cleansing Exceptions & Review Table",
+                "Website Extraction":                              "🌐 View Extracted Website",
                 "Firmographic Enrichment":                         "🏢 View Firmographic Profile",
                 "Technographic Profiling & Est Spend Potential":   "🖥️ View Tech Stack & Spend Potential",
                 "Intent Signal Analysis":                          "🧠 View Intent Signals & Keywords",
-                "Financial Insights":                              "💰 View Financial Insights",
-                "Growth & Risk Signals":                           "📈 View Growth & Risk Signals",
+                "Contact Information Enrichment": "👥 View Contact Information",
+                "Growth & Risk Signals": "📈 View Growth Signals",
                 }
                 exp = st.expander(
                     DE_EXPANDER_LABELS.get(t["name"], f"{t['name']} Details"),
@@ -2050,30 +1844,22 @@ def data_engineer_page():
 
         # --- Pipeline Execution Logic ---
         if launch_clicked:
+            st.session_state.pop("batch_status_override", None)
+            st.session_state.pipeline_has_run = False
+            render_batch_card("processing")
             st.session_state.stop_requested = False
 
             if not selected_company or not str(selected_company).strip():
+                st.session_state["batch_status_override"] = "stopped"
+                render_batch_card("stopped")
                 st.warning("Please enter a company name before launching.")
             else:
                 name_str = str(selected_company).strip()
 
-                if "company_name" in df.columns:
-                    user_key = normalize_company_name(name_str)
-                    df["_company_key"] = (
-                        df["company_name"].astype(str).apply(normalize_company_name)
-                    )
-                    rows = df[df["_company_key"] == user_key]
-                    if "_company_key" in df.columns:
-                        df.drop(columns=["_company_key"], inplace=True)
-                else:
-                    rows = pd.DataFrame()
-
-                if rows.empty and not df.empty:
-                    # Prefer the original reference account for the demo expanders.
-                    # Never use the raw uploaded lead row as enriched evidence.
-                    rows = df.iloc[[0]].copy()
-                    name_str = str(rows.iloc[0].get("company_name", name_str))
+                rows = representative.copy()
                 if rows.empty:
+                    st.session_state["batch_status_override"] = "stopped"
+                    render_batch_card("stopped")
                     st.error("No company records found in uploaded batch.")
                 else:
                     row = rows.iloc[0]
@@ -2113,7 +1899,7 @@ def data_engineer_page():
                             unsafe_allow_html=True,
                         )
 
-                        agent_steps = get_agentic_steps(task["name"], name_str)
+                        agent_steps = get_agentic_steps(task["name"], name_str, row, uploaded_batch_df)
 
                         log_html   = ""
                         plain_lines = []
@@ -2188,48 +1974,70 @@ def data_engineer_page():
                         # -------- Result HTML for Expander --------
                         html_rows = []
 
-                        if task["name"] == "Data Cleansing, Standardization & In-Batch Deduplication":
+                        if task is TASKS[1]:
                             result_html = _cleansing_review_html(uploaded_batch_df)
-                            st.session_state[cached_key] = result_html
-                            st.session_state[f"task_done_{i}"] = True
-                            results_ph.markdown(result_html, unsafe_allow_html=True)
                             html_rows = None
 
-                        elif task["name"] == "Growth & Risk Signals":
-                            details   = row.get("Signal Details", "")
-                            links     = row.get("Signal Links", "")
-                            formatted = format_growth_signals(details, links)
-                            html_rows.append(
-                                f"<div class='kv'><div class='label'>Growth Signals</div>{formatted}</div>"
-                            )
+                        elif task is TASKS[4]:
+                            html_rows.append("<div class='kv'><div class='label'>Advertising Intent Categories &amp; Sub-Intents</div>")
+                            for category_idx in (1, 2, 3):
+                                category = row.get(f"Intent Category {category_idx}")
+                                if pd.isna(category) or not str(category).strip():
+                                    continue
+                                intent_value = row.get(f"Intent Category {category_idx} Score (0-100)")
+                                score_display = f" ({int(intent_value)}/100)" if pd.notna(intent_value) else ""
+                                subtopics = [row.get(f"Intent Category {category_idx} Sub-Intent {j}") for j in (1, 2, 3)]
+                                subtopics = [html.escape(str(t)) for t in subtopics if pd.notna(t) and str(t).strip()]
+                                sub_html = "".join(f"<li>{t}</li>" for t in subtopics)
+                                html_rows.append(f"<details style='padding:8px 0;border-bottom:1px solid #e5e7eb'><summary style='cursor:pointer;font-weight:650;color:#334155'>{html.escape(str(category))}{score_display}</summary><ul style='margin:8px 0'>{sub_html}</ul></details>")
+                            recency = row.get("Intent Recency (Days)")
+                            if pd.notna(recency):
+                                html_rows.append(f"<div style='color:#64748b;font-size:12px;margin-top:6px'>Last intent activity: {html.escape(display_value(recency))} days ago</div>")
+                            html_rows.append("</div>")
+                        elif task is TASKS[5]:
+                            fields = ("Name", "Phone Number", "Business Email", "Title", "Seniority")
+                            contacts = [j for j in (1,2) if pd.notna(row.get(f"Contact {j} Name"))]
+                            cells = "".join("<tr>" + "".join(f"<td>{html.escape(display_value(row.get(f'Contact {j} {field}')))}</td>" for field in fields) + "</tr>" for j in contacts)
+                            html_rows.append(f"<b>{len(contacts)} contacts retrieved</b><div style='overflow-x:auto'><table style='width:100%;margin-top:10px'><thead><tr><th>Name</th><th>Phone Number</th><th>Email</th><th>Job Title</th><th>Seniority</th></tr></thead><tbody>{cells}</tbody></table></div>")
 
-                        elif task["name"] == "Technographic Profiling & Est Spend Potential":
-                            formatted = format_techno_and_spend_block(row)
-                            html_rows.append(
-                                f"<div class='kv'><div class='label'></div>{formatted}</div>"
-                            )
-
-                        elif task["name"] == "Intent Signal Analysis":
-                            formatted = format_intent_block(row)
-                            html_rows.append(
-                                f"<div class='kv'><div class='label'></div>{formatted}</div>"
-                            )
-
+                        elif task is TASKS[6]:
+                            # Render only source-supported article details. Some demo URLs
+                            # use reserved .test domains and are not independently verified.
+                            headline = row.get("Growth Source Headline")
+                            detail = row.get("Growth Signal Details")
+                            category = row.get("Growth Signal Category")
+                            timing = row.get("Growth Signal Timing")
+                            source_link = row.get("Growth Source Link")
+                            html_rows.append("<div class='kv'><div class='label'>Growth News &amp; Source Evidence</div>")
+                            if pd.notna(headline) and str(headline).strip():
+                                html_rows.append(f"<div style='font-size:15px;font-weight:750;color:#1f2937;margin:8px 0'>{html.escape(str(headline))}</div>")
+                            if pd.notna(category) and str(category).strip():
+                                html_rows.append(f"<div style='color:#7500c0;font-size:12px;font-weight:650'>Theme: {html.escape(str(category))}</div>")
+                            if pd.notna(detail) and str(detail).strip():
+                                html_rows.append(f"<p style='line-height:1.55;color:#475569'>{html.escape(str(detail))}</p>")
+                            if pd.notna(timing) and str(timing).strip():
+                                html_rows.append(f"<div style='color:#64748b;font-size:12px'>Event timing: {html.escape(str(timing))}</div>")
+                            if pd.notna(source_link) and str(source_link).strip().startswith(("https://", "http://")):
+                                from urllib.parse import urlsplit
+                                link = str(source_link).strip()
+                                parsed = urlsplit(link)
+                                if parsed.scheme in ("http", "https") and parsed.netloc:
+                                    safe_link = html.escape(link, quote=True)
+                                    html_rows.append(f"<div style='margin-top:12px'><b>Source:</b> <a href='{safe_link}' target='_blank' rel='noopener noreferrer'>View source article ↗</a></div>")
+                                    if parsed.hostname and parsed.hostname.endswith(".test"):
+                                        html_rows.append("<div style='font-size:11px;color:#94a3b8'>Source URL provided in the sample workbook; the link is not a verified public article.</div>")
+                            html_rows.append("</div>")
                         else:
                             for col in task["cols"]:
-                                raw_val = row.get(col, "(no value)")
-                                if isinstance(raw_val, str):
-                                    raw_val = raw_val.strip()
-
-                                if col.lower() in ["other locations", "locations", "hq locations"]:
-                                    raw_val = format_locations_to_bullets(raw_val)
-
-                                if col == "Tech Install":
-                                    raw_val = format_tech_install(raw_val)
-
-                                html_rows.append(
-                                    f"<div class='kv'><div class='label'>{pretty_label(col)}</div>{raw_val}</div>"
-                                )
+                                raw = row.get(col)
+                                val = html.escape(display_value(raw))
+                                if col == "Tech Stack" and pd.notna(raw):
+                                    val = format_tech_install(str(raw))
+                                elif col == "Other Locations" and pd.notna(raw):
+                                    val = _regional_locations(str(raw))
+                                elif col.endswith("Spend (USD)") and pd.notna(raw):
+                                    val = f"${float(raw):,.0f}"
+                                html_rows.append(f"<div class='kv'><div class='label'>{html.escape(col)}</div>{val}</div>")
 
                         if html_rows is not None:
                             result_html = f"<div class='output-box'>{''.join(html_rows)}</div>"
@@ -2247,7 +2055,7 @@ def data_engineer_page():
                         detailed_text = generate_detailed_log(
                             step_key,
                             name_str,
-                            row.get("Official Domain", ""),
+                            row.get("Official Website", ""),
                             csafe_run,
                             original_raw,
                             datetime.datetime.now(),
@@ -2264,20 +2072,36 @@ def data_engineer_page():
 
                     # -------- Pipeline complete --------
                     if st.session_state.get("stop_requested", False):
+                        st.session_state["batch_status_override"] = "stopped"
+                        render_batch_card("stopped")
                         st.warning("Pipeline stopped by user.")
                         overall_progress.empty()
                     else:
-                        st.success("Representative account enrichment workflow completed. Batch validation summary is available in the cleansing activity.")
+                        st.success("Enrichment review complete. Accepted account profiles and cleansing exceptions are available for export.")
                         overall_progress.empty()
 
                         csafe = re.sub(r"[^a-z0-9]+", "_", name_str.lower()).strip("_") or "company"
 
-                        customer360_filtered = rows.copy()
+                        customer360_filtered = uploaded_batch_df.loc[~_excluded_mask(uploaded_batch_df)].copy()
                         customer360_filtered.rename(
                             columns={"company_name": "Company Name"}, inplace=True
                         )
                         customer360_filtered.drop(
                             columns=["lead_priority_label"], errors="ignore", inplace=True
+                        )
+                        # Remove internal processing and junk-related columns from Customer 360
+                        columns_to_remove = [
+                            "Junk Flag (Yes/No)",
+                            "Junk Reason",
+                            "Lead Processing Status",
+                            "Additional Growth Signal",
+                            "Additional Growth Signal Timing",
+                        ]
+
+                        customer360_filtered.drop(
+                            columns=columns_to_remove,
+                            errors="ignore",
+                            inplace=True
                         )
 
                         consolidated_log_text = "\n\n".join(
@@ -2285,6 +2109,8 @@ def data_engineer_page():
                         )
 
                         st.session_state.pipeline_has_run    = True
+                        st.session_state["last_pipeline_run_at"] = datetime.datetime.now()
+                        render_batch_card("complete")
                         st.session_state.pipeline_company    = name_str
                         st.session_state.pipeline_csafe      = csafe
                         st.session_state.customer360_filtered = customer360_filtered
@@ -2309,7 +2135,7 @@ def data_engineer_page():
                         st.download_button(
                             label="📥 Download Customer 360",
                             data=customer360_filtered.to_csv(index=False).encode("utf-8"),
-                            file_name=f"{csafe}_customer360.csv",
+                            file_name="accepted_batch_customer360.csv",
                             mime="text/csv",
                             key="download_customer360",
                         )
@@ -2323,38 +2149,45 @@ def data_engineer_page():
                             key="download_consolidated_logs",
                         )
 
+                     # ------------------------------------
+                    # CUSTOMER 360: PREVIEW -> CONFIRM -> SESSION INGESTION
                     # ------------------------------------
-                    # DB UPDATE PROMPT — FIX: no \n\n in st.success
-                    # ------------------------------------
-                    customer360_filtered = customer360_filtered.drop(
+                    c360_preview_df = customer360_filtered.drop(
                         columns=["_company_key"], errors="ignore"
-                    )
-                    customer360_filtered = customer360_filtered.rename(
-                        columns={"unique_id": "Unique ID"}
-                    )
-                    customer360_filtered.reset_index(drop=True, inplace=True)
+                    ).rename(columns={"unique_id": "Unique ID"}).reset_index(drop=True)
 
                     st.markdown("---")
-                    st.subheader("Update Customer 360 table in your database?")
-
-                    user_update_msg = st.text_input(
-                        "Do you want to update the Customer 360 table? (Type 'yes' to confirm)",
-                        key="update_prompt_input",
-                        placeholder="e.g., yes / no / maybe later",
-                    )
-
-                    user_reply = (user_update_msg or "").strip().lower()
-
-                    if user_reply == "yes":
-                        db_name    = "postgres"
-                        table_name = "unified_customer_intelligence"
-
-                        st.success(f"Updating database — DB: {db_name} | Table: {table_name}")
-                        st.markdown("#### Preview of updated records:")
-                        st.dataframe(customer360_filtered)
-
-                    elif user_reply:
-                        st.info("Okay, the database will not be updated.")
+                    batch_key = st.session_state.get("active_upload_key")
+                    already_ingested = st.session_state.get("c360_ingested_batch_key") == batch_key
+                    if already_ingested:
+                        st.success(
+                            f"Successfully enriched and ingested {len(c360_preview_df):,} accepted leads "
+                            "into the Customer 360 table."
+                        )
+                    else:
+                        st.subheader("Customer 360 Ingestion Review")
+                        st.markdown(
+                            f"**Customer 360 Preview** · {len(c360_preview_df):,} accepted accounts. "
+                            "Fields are grouped by enrichment stage; scroll horizontally to review."
+                        )
+                        # Only one table: full C360 data with grouped and color-coded headers.
+                        # Render the full HTML document as HTML, not Markdown. The
+                        # multiline, indented markup otherwise appears as raw code/text.
+                        import streamlit.components.v1 as components
+                        components.html(
+                            _c360_grouped_preview_html(c360_preview_df),
+                            height=545,
+                            scrolling=True,
+                        )
+                        if st.button(
+                            "Confirm & Add to Customer 360",
+                            key="confirm_c360_ingestion",
+                            type="primary",
+                        ):
+                            # The demo has no configured PostgreSQL connector; retain in session.
+                            st.session_state["c360_session_table"] = c360_preview_df.copy()
+                            st.session_state["c360_ingested_batch_key"] = batch_key
+                            st.rerun()
 
         st.markdown("</div>", unsafe_allow_html=True)  # close main-panel
 
